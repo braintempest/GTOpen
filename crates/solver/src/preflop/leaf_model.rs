@@ -846,9 +846,10 @@ impl PreflopSolver {
         let mut shift = vec![0f32; 2 * NUM_CLASSES];
         for side in 0..2 {
             let seat = seats[side] as usize;
-            // the blocker pricing: chance x (pot x conditioned share - invested)
+            // the blocker pricing: chance x (pot x conditioned share - invested),
+            // chips only: a squid bonus is paid on top of the pot, not in it
             let mut v = [0f32; NUM_CLASSES];
-            self.terminal_value(node, seat, norm, &mut v);
+            self.removal_terminal_value(node, seat, norm, &mut v);
             // every other seat's reach has a mass of 1, so the chance is the opponent's conditioned mass
             let mut chance = [0f64; NUM_CLASSES];
             super::removal::conditioned_mass(&norm[seats[1 - side] as usize], &mut chance);

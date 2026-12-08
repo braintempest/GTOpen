@@ -171,3 +171,21 @@ fn saves_in_its_own_format_and_loads_back() {
     assert_eq!(s.arena_snapshot(), loaded.arena_snapshot());
     std::fs::remove_file(path).unwrap();
 }
+
+/// The learned flop values are about chips: a squid bonus must not leak into
+/// the corrections (it once did through the blocker shift, which cancelled
+/// the bonus at every heads-up flop).
+#[test]
+fn learned_flop_corrections_ignore_the_bonus() {
+    let corrections = |squid: Option<serde_json::Value>| {
+        let mut c = four(squid, true);
+        c.realization = "leafnet".into();
+        let mut s = PreflopSolver::new(c, table()).unwrap();
+        assert!(s.refresh_leaf_values().unwrap().priced > 3);
+        s.leaf_terminals().unwrap().2.to_vec()
+    };
+    let plain = corrections(None);
+    let squid = corrections(Some(serde_json::json!({ "rules": { "penalty": 2.0, "tokens": [0, 1, 1, 0] } })));
+    let worst = plain.iter().zip(&squid).map(|(x, y)| (x - y).abs()).fold(0f32, f32::max);
+    assert!(worst < 1e-6, "corrections moved by {worst} of the pot");
+}
