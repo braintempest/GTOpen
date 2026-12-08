@@ -2,6 +2,10 @@
 
 What changed in GTOpen, newest first, in plain words. The version you are running shows at the right end of the app's top bar.
 
+## 1.31.0 - 2026-12-08
+
+- **Squid Game in the Preflop Lab.** Tick "Squid game", set the penalty per token (2 bb is usual), the most tokens a player can hold, and the tokens each seat holds now. The solve adds what winning the hand is worth to each seat on top of the pot: a seat still without a token plays more hands as the round goes on, and the others feel what it costs them when it wins. Works with rake and with any number of players; solves on the CPU.
+
 ## 1.30.0 - 2026-12-07
 
 - **New tab: 4 · MY HANDS. Load the hands you played and see where your play cost the most against the solve, worst first.** Drop a hand history file (the text a poker site writes) on the tab and press CHECK. Every hand is checked before the flop against the game open in the Preflop Lab, and every hand that two players took to the flop gets its own flop solve, with the two ranges that reach it and the bet sizes really used.

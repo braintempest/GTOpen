@@ -344,6 +344,7 @@ mod tests {
             fourbet_mults_by_seat: None,
             raise_mults_by_seat: None,
             icm: None,
+            squid: None,
         };
         let mut s = PreflopSolver::new(cfg, Arc::new(EquityTable::build(8))).unwrap();
         assert_eq!(s.multiway_equity_model(), MODEL);

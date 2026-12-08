@@ -44,6 +44,7 @@ fn config() -> PreflopConfig {
         fourbet_mults_by_seat: None,
         raise_mults_by_seat: None,
         icm: None,
+        squid: None,
     }
 }
 

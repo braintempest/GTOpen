@@ -54,6 +54,7 @@ fn main() {
         fourbet_mults_by_seat: None,
         raise_mults_by_seat: None,
         icm: None,
+        squid: None,
     };
     let mut s = PreflopSolver::new(cfg, eq.clone()).expect("build tree");
     eprintln!(

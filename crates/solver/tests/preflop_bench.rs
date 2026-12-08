@@ -48,6 +48,7 @@ fn bench_pruning_six_max() {
         fourbet_mults_by_seat: None,
         raise_mults_by_seat: None,
         icm: None,
+        squid: None,
     };
     for prune in [false, true] {
         let mut s = PreflopSolver::new(cfg.clone(), eq.clone()).unwrap();

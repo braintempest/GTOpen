@@ -17,6 +17,7 @@ pub mod icm;
 pub mod multiway;
 pub mod three_way;
 pub use icm::{FieldGroup, IcmConfig, IcmSummary};
+pub use squid::{SquidConfig, SquidRules};
 pub mod contextual;
 pub mod dataset;
 pub mod evidence;
@@ -30,6 +31,7 @@ pub use leaf_model::{FlopLeaf, LeafRefresh, LeafTerminalSums};
 mod continuation;
 pub mod removal;
 pub mod rnr;
+pub mod squid;
 pub use continuation::{ContinuationEstimate, ContinuationPlayerValue};
 #[cfg(feature = "preflop-research")]
 mod convergence_behavioral_transition;
@@ -188,6 +190,10 @@ pub struct PreflopConfig {
     /// Malmuth–Harville prize equity (in bb equivalents) instead of chips.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub icm: Option<IcmConfig>,
+    /// Squid Game bonuses (squid.rs): bb each seat gains or loses outside
+    /// the pot depending on who wins the hand. Not with ICM; CPU only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub squid: Option<SquidConfig>,
     /// Blockers: condition each opponent's range on the traverser's own two
     /// cards at every terminal (removal.rs), so hands differ in how often
     /// the others fold. Off keeps the independent-class model, and with it
@@ -1160,7 +1166,10 @@ impl PreflopSolver {
         Ok(out)
     }
 
-    pub fn new(cfg: PreflopConfig, eq: Arc<EquityTable>) -> Result<Self, String> {
+    pub fn new(mut cfg: PreflopConfig, eq: Arc<EquityTable>) -> Result<Self, String> {
+        if let Some(squid) = cfg.squid.as_mut() {
+            squid.prepare(cfg.positions.len())?;
+        }
         let mut realization_note = String::new();
         let fit = if cfg.realization == "calibrated" || balanced_family(&cfg.realization) {
             match RealizationFit::load_default() {
@@ -2398,9 +2407,12 @@ impl PreflopSolver {
     fn chip_terminal_value(&self, node: usize, p: usize, reaches: &[Vec<f32>], out: &mut [f32]) {
         if self.cfg.card_removal {
             self.removal_terminal_value(node, p, reaches, out);
-            return;
+        } else {
+            self.plain_terminal_value(node, p, reaches, out);
         }
-        self.plain_terminal_value(node, p, reaches, out);
+        if let Some(squid) = &self.cfg.squid {
+            self.add_squid_bonus(&squid.bonus, node, p, reaches, out);
+        }
     }
 
     /// The independent-class terminal value (no card removal).
@@ -4078,6 +4090,20 @@ fn validate(cfg: &PreflopConfig) -> Result<usize, String> {
     if cfg.card_removal && cfg.icm.is_some() {
         return Err("blockers (card_removal) do not support ICM games yet".into());
     }
+    if cfg.squid.is_some() && cfg.icm.is_some() {
+        return Err("squid bonuses cannot be combined with tournament payouts (ICM)".into());
+    }
+    if let Some(squid) = &cfg.squid {
+        // `prepare` works the bonus out from the rules when they are given
+        match &squid.rules {
+            Some(rules) => rules.validate(n)?,
+            None => {
+                if squid.bonus.len() != n || squid.bonus.iter().any(|row| row.len() != n) {
+                    return Err(format!("squid bonus must be {n} rows of {n} amounts"));
+                }
+            }
+        }
+    }
     if cfg.utg_straddle && cfg.straddle.is_some() {
         return Err("set `utg_straddle` or `straddle`, not both".into());
     }
@@ -5434,5 +5460,7 @@ mod equity_invariant_tests;
 mod removal_tests;
 #[cfg(test)]
 mod splash_tests;
+#[cfg(test)]
+mod squid_tests;
 #[cfg(test)]
 mod stacks_tests;

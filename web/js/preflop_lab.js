@@ -25,6 +25,7 @@ import { createLeafNet, modelFor, valueTip } from './preflop_leafnet.js';
 import { blockersConfig, blockersOf } from './preflop_blockers.js';
 import { anteBy, anteConfig, anteOf, sameAnte, usesBbAnte } from './preflop_ante.js';
 import { createSplashBox, sameSplash, usesSplash } from './preflop_splash.js';
+import { createSquidControls } from './preflop_squid.js';
 import { JAM_PCT_DEFAULT, jamConfig, jamPct, jamPctOf, sameJam, scenarioJamPct } from './preflop_jam.js';
 import { BRUSH_ACTIONS, DRAW_ORDER, pureBrush, setShare, brushParts, handBrush, brushText, rangeTotals, copyChart, pasteChart,
   wheelActions, nudgeHand, rememberMix, mixBrush, sameMix } from './preflop_brush.js';
@@ -117,6 +118,7 @@ export function initPreflopLab({ els, onExport, onExport3, toast, gotoSetup }) {
   localStorage.removeItem(OLD_LEARNED_STORE);
   // The splash box gives way to tournament payouts: no splash pot in a tournament.
   const splashBox = createSplashBox(els.splash);
+  const squid = createSquidControls(els);
   const syncSplash = () => splashBox.hold('icm' in icmControls.scenario());
   const icmControls = createIcmControls(els, positionsFor, () => { syncSplash(); estSoon(); });
   syncSplash();
@@ -773,7 +775,7 @@ export function initPreflopLab({ els, onExport, onExport3, toast, gotoSetup }) {
   els.ante.addEventListener('input', syncAnteBy);
   syncAnteBy();
   [els.players, els.stack, els.smallBlind, els.bigBlind, els.opens, els.mult, els.maxRaises,
-   els.ante, els.anteBy, els.splash, els.limp, els.allin, els.jamPct].forEach(el => {
+   els.ante, els.anteBy, els.splash, els.limp, els.allin, els.jamPct, ...squid.fields].forEach(el => {
     el.addEventListener('input', estSoon);
     el.addEventListener('change', estSoon);
   });
@@ -791,6 +793,7 @@ export function initPreflopLab({ els, onExport, onExport3, toast, gotoSetup }) {
       ...straddleConfig(positions, currentScenario()),
       ...anteConfig(els.ante.value, els.anteBy.value),
       ...splashBox.config(),
+      ...squid.config(n),
       limp: els.limp.checked,
       open_raises: nums(els.opens.value),
       raise_mults: nums(els.mult.value),
@@ -1113,6 +1116,7 @@ export function initPreflopLab({ els, onExport, onExport3, toast, gotoSetup }) {
     icmControls.load(cfg);
     splashBox.set(cfg.splash);
     syncSplash();
+    squid.load(cfg);
     S.activeModel = cfg.realization || 'static';
     leafNets.load(cfg);
     S.built = true;

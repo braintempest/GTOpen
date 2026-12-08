@@ -50,6 +50,10 @@ pub(super) const MAGIC_STRADDLE_SETUP: &[u8] = b"GTOPREFLOP9\n";
 // continue them as a game without it, so it must refuse. Version 10: the
 // magic stays twelve bytes, so the number is written "A". A superset of v9.
 pub(super) const MAGIC_SPLASH: &[u8] = b"GTOPREFLOPA\n";
+// Squid bonuses change every payoff but not the tree's shape: an older binary
+// would drop them and continue the arenas as a plain game. Version 11, a
+// superset of v10 (every earlier feature is present or not).
+pub(super) const MAGIC_SQUID: &[u8] = b"GTOPREFLOPB\n";
 
 fn legacy_multiway_equity_model() -> String {
     "legacy_product".into()
@@ -184,7 +188,9 @@ impl PreflopSolver {
     fn write_game(&self, path: &str) -> Result<(), String> {
         let file = std::fs::File::create(path).map_err(|e| e.to_string())?;
         let mut w = BufWriter::new(file);
-        let magic = if self.cfg.splash != 0.0 {
+        let magic = if self.cfg.squid.is_some() {
+            MAGIC_SQUID
+        } else if self.cfg.splash != 0.0 {
             MAGIC_SPLASH
         } else if self.cfg.straddle.is_some() {
             MAGIC_STRADDLE_SETUP
@@ -257,10 +263,13 @@ impl PreflopSolver {
             && magic != MAGIC_BB_ANTE
             && magic != MAGIC_STRADDLE_SETUP
             && magic != MAGIC_SPLASH
+            && magic != MAGIC_SQUID
         {
             return Err("not a preflop game save".to_string());
         }
-        let splash = magic == MAGIC_SPLASH;
+        let squid = magic == MAGIC_SQUID;
+        // from v11 on a splash is present or not, like the rest
+        let splash = magic == MAGIC_SPLASH || squid;
         // from v10 on a straddle set-up is present or not, like the rest
         let setup = magic == MAGIC_STRADDLE_SETUP;
         // from v9 on a big blind ante is present or not, like the rest
@@ -299,7 +308,10 @@ impl PreflopSolver {
             return Err("preflop v4 save is missing its heads-up realization model".into());
         }
         let header: Header = serde_json::from_value(raw_header).map_err(|e| e.to_string())?;
-        if splash != (header.config.splash != 0.0) {
+        if squid != header.config.squid.is_some() {
+            return Err("squid saves require preflop v11 format and their bonuses".into());
+        }
+        if !squid && splash != (header.config.splash != 0.0) {
             return Err("splash pot saves require preflop v10 format and their splash".into());
         }
         if !splash && setup != header.config.straddle.is_some() {
@@ -415,6 +427,7 @@ mod tests {
             fourbet_mults_by_seat: None,
             raise_mults_by_seat: None,
             icm: None,
+            squid: None,
         };
         PreflopSolver::new(
             cfg,

@@ -1555,6 +1555,10 @@ impl PreflopGpu {
                 "blockers (card removal) need the coupled multiway model on the GPU".into(),
             );
         }
+        // Squid bonuses are priced on the CPU only for now.
+        if s.cfg.squid.is_some() {
+            return Err("squid bonuses solve on the CPU".into());
+        }
         // ICM rewrites the terminal money per traverser, which only the
         // normal plan's kernels read.
         if s.icm.is_some() && (cohorts || unrolled || _narrow) {
