@@ -18,6 +18,9 @@ fn bench_pruning_six_max() {
         caller_extra: 0.0,
         raise_mults_oop: None,
         fourbet_mults_oop: None,
+        limp_only_seats: Vec::new(),
+        size_rules: Vec::new(),
+        no_cold_calls: false,
         utg_straddle: false,
         straddle: None,
         positions: vec![

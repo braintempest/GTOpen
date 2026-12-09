@@ -223,6 +223,61 @@ pub struct PreflopConfig {
     /// absent too the 3-bet menu for the seat's position.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fourbet_mults_oop: Option<Vec<f64>>,
+    /// Seats that may only fold or limp in an unraised pot (no open raise),
+    /// even with `limp` off. Raises later in the hand are unaffected.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub limp_only_seats: Vec<usize>,
+    /// Fixed raise sizes for given spots; the first rule that matches a
+    /// raise decision replaces the menu the multipliers would build.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub size_rules: Vec<SizeRule>,
+    /// Facing a 3-bet or more, a seat that has not acted yet (blinds
+    /// included) may only fold or raise: no cold calls.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub no_cold_calls: bool,
+}
+
+/// One fixed-size rule (see `PreflopConfig::size_rules`). Every condition
+/// left out matches anything.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct SizeRule {
+    /// Which raise this is: 1 = open or iso, 2 = 3-bet, 3 = 4-bet, ...
+    pub raise: u8,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seat: Option<usize>,
+    /// Out of position to the last raiser (who acts later on the flop).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub oop: Option<bool>,
+    /// Someone limped before the first raise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limped: Option<bool>,
+    /// The bet faced (bb, TO amount) is at most / more than this.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub facing_max: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub facing_above: Option<f64>,
+    /// Raise TO amounts in bb; empty = no sized raise.
+    #[serde(default)]
+    pub to: Vec<f64>,
+    /// Add what the callers of the faced raise have put in (`caller_extra`
+    /// applies the same way to multiplier sizes).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub plus_callers: bool,
+    /// Also offer all-in.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub jam: bool,
+}
+
+impl SizeRule {
+    fn matches(&self, cfg: &PreflopConfig, st: &BuildState, actor: usize) -> bool {
+        let oop = st.aggressor != 255 && cfg.out_of_position(actor, st.aggressor as usize);
+        self.raise == st.raises + 1
+            && self.seat.map_or(true, |s| s == actor)
+            && self.oop.map_or(true, |o| o == oop)
+            && self.limped.map_or(true, |l| l == (st.limpers > 0))
+            && self.facing_max.map_or(true, |m| st.to_call <= m + 1e-9)
+            && self.facing_above.map_or(true, |m| st.to_call > m + 1e-9)
+    }
 }
 
 fn is_false(value: &bool) -> bool {
@@ -429,6 +484,9 @@ impl PreflopConfig {
             || self.caller_extra != 0.0
             || self.raise_mults_oop.is_some()
             || self.fourbet_mults_oop.is_some()
+            || !self.limp_only_seats.is_empty()
+            || !self.size_rules.is_empty()
+            || self.no_cold_calls
     }
 }
 
@@ -4283,6 +4341,17 @@ fn validate(cfg: &PreflopConfig) -> Result<usize, String> {
             return Err(format!("raise_mults must be finite and > 0, got {m}"));
         }
     }
+    if let Some(&s) = cfg.limp_only_seats.iter().find(|&&s| s >= n) {
+        return Err(format!("limp_only_seats index {s} out of range for {n} seats"));
+    }
+    for r in &cfg.size_rules {
+        if r.raise == 0 || r.seat.map_or(false, |s| s >= n) {
+            return Err("size_rules need raise >= 1 and a seat in range".into());
+        }
+        if let Some(v) = r.to.iter().find(|v| !v.is_finite() || **v <= 0.0) {
+            return Err(format!("size_rules sizes must be finite and > 0, got {v}"));
+        }
+    }
     for (name, extra) in [
         ("limper_extra", cfg.limper_extra),
         ("caller_extra", cfg.caller_extra),
@@ -4388,7 +4457,9 @@ fn legal_actions_of(cfg: &PreflopConfig, st: &BuildState, actor: usize) -> Vec<P
         // call (limp when no raise yet). A seat too short to cover the
         // blind can always call all-in: it has no raise to make instead.
         let short = own < st.to_call - 1e-9;
-        if st.raises > 0 || cfg.limp || short {
+        let limp_only = st.raises == 0 && cfg.limp_only_seats.contains(&actor);
+        let cold = cfg.no_cold_calls && st.raises >= 2 && st.acted[actor] < 0.0 && !short;
+        if (st.raises > 0 || cfg.limp || short || limp_only) && !cold {
             let to = st.to_call.min(own);
             let label = if short {
                 format!("Call all-in {}", trim(to))
@@ -4419,11 +4490,21 @@ fn legal_actions_of(cfg: &PreflopConfig, st: &BuildState, actor: usize) -> Vec<P
     let reopened = st.acted[actor] < 0.0 || st.to_call - st.acted[actor] >= st.last_raise - 1e-9;
     if st.raises < cfg.max_raises
         && !cfg.call_only_seats.contains(&actor)
+        && !(st.raises == 0 && cfg.limp_only_seats.contains(&actor))
         && reopened
         && cap > st.to_call + 1e-9
     {
         let mut tos: Vec<f64> = Vec::new();
-        if st.raises == 0 {
+        let rule = cfg.size_rules.iter().find(|r| r.matches(cfg, st, actor));
+        if let Some(rule) = rule {
+            let extra = if rule.plus_callers { st.call_money } else { 0.0 };
+            for &t in &rule.to {
+                tos.push((t + extra).max(st.to_call + st.last_raise));
+            }
+            if rule.jam {
+                tos.push(cap);
+            }
+        } else if st.raises == 0 {
             // Over limpers every open grows by a fixed amount per limper.
             let extra = cfg.limper_extra * st.limpers as f64;
             tos.extend(cfg.opens_of(actor).iter().map(|open| open + extra));
