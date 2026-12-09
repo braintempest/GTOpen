@@ -19,6 +19,8 @@ fn bench_gpu_six_max() {
         limp_only_seats: Vec::new(),
         size_rules: Vec::new(),
         no_cold_calls: false,
+        multiway_realization: false,
+        multiway_playability: 0.0,
         utg_straddle: false,
         straddle: None,
         positions: vec![

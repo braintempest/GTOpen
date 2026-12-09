@@ -235,6 +235,19 @@ pub struct PreflopConfig {
     /// included) may only fold or raise: no cold calls.
     #[serde(default, skip_serializing_if = "is_false")]
     pub no_cold_calls: bool,
+    /// Pots of three or more seats that see a flop with chips behind: price
+    /// each hand's share like the heads-up balanced model does (measured
+    /// per-class playability x a positional weight, 0.92 first to act up to
+    /// 1.08 last) against the field's average, instead of raw equity. Off
+    /// keeps the old raw-equity multiway pricing.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub multiway_realization: bool,
+    /// Extra weight on playability in multiway pots: each class's measured
+    /// realization is raised to 1 + this per opponent beyond the first (0 =
+    /// the heads-up measurement as is). Weak hands' reverse implied odds
+    /// grow with the field.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub multiway_playability: f64,
 }
 
 /// One fixed-size rule (see `PreflopConfig::size_rules`). Every condition
@@ -2474,6 +2487,48 @@ impl PreflopSolver {
     }
 
     /// The independent-class terminal value (no card removal).
+    /// Multiway realization (`multiway_realization`): the hero's weight per
+    /// class (measured playability x positional weight) and the field's
+    /// average weight, or None when it does not apply (off, no fit, or
+    /// nobody has chips behind).
+    fn multiway_realized(
+        &self,
+        node: usize,
+        p: usize,
+        dists: &[Vec<f32>],
+    ) -> Option<([f64; NUM_CLASSES], f64)> {
+        if !self.cfg.multiway_realization || dists.is_empty() {
+            return None;
+        }
+        let fit = self.fit.as_ref()?;
+        let nd = &self.nodes[node];
+        let behind = (0..self.n)
+            .filter(|&i| nd.live & (1 << i) != 0)
+            .map(|i| self.cfg.left(i, nd.invested[i]))
+            .fold(f64::MAX, f64::min);
+        if !(behind > 1e-9) {
+            return None;
+        }
+        let fracs = self.pos_fracs(nd.live);
+        let wpos = |q: usize| 1.0 + 0.16 * fracs[q] as f64;
+        let power = 1.0 + self.cfg.multiway_playability * (nd.live.count_ones() as f64 - 2.0);
+        let base: Vec<f64> = fit.class_base().iter().map(|&b| (b as f64).powf(power)).collect();
+        let opps: Vec<usize> = (0..self.n)
+            .filter(|&q| q != p && nd.live & (1 << q) != 0)
+            .collect();
+        let mut field = 0.0;
+        for (k, dist) in dists.iter().enumerate() {
+            let cb: f64 = (0..NUM_CLASSES).map(|j| dist[j] as f64 * base[j]).sum();
+            field += cb * opps.get(k).map_or(1.0, |&q| wpos(q));
+        }
+        field /= dists.len() as f64;
+        let mut hero = [0f64; NUM_CLASSES];
+        for h in 0..NUM_CLASSES {
+            hero[h] = base[h] * wpos(p);
+        }
+        Some((hero, field))
+    }
+
     fn plain_terminal_value(&self, node: usize, p: usize, reaches: &[Vec<f32>], out: &mut [f32]) {
         let nd = &self.nodes[node];
         let mut prob = 1f64;
@@ -2521,6 +2576,15 @@ impl PreflopSolver {
                 }
                 if let (Some(model), true) = (&self.multiway, nd.live.count_ones() >= 3) {
                     let equities = self.multiway_shares(model, &dists);
+                    if let Some(adj) = self.multiway_realized(node, p, &dists) {
+                        for h in 0..NUM_CLASSES {
+                            let a = equities[h] * adj.0[h];
+                            let b = (1.0 - equities[h]) * adj.1;
+                            let share = if a + b > 1e-12 { a / (a + b) } else { equities[h] };
+                            out[h] = (prob * (pot_eff * share - inv_p)) as f32;
+                        }
+                        return;
+                    }
                     for h in 0..NUM_CLASSES {
                         out[h] = (prob * (pot_eff * equities[h] - inv_p)) as f32;
                     }
