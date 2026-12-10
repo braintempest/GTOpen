@@ -108,7 +108,7 @@ fn main() {
         while it < max_iters {
             s.iterate();
             it += 1;
-            if it % 25 == 0 || it == max_iters || it <= 2 {
+            if it % 50 == 0 || it == max_iters {
                 let (_, gaps) = s.exploitability();
                 exploit = gaps.iter().sum::<f64>() / 3.0 / pot * 100.0;
                 eprintln!("{board} it {it} exploit {exploit:.2}% pot {:.0}s", start.elapsed().as_secs_f64());
