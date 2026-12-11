@@ -9,11 +9,17 @@ pot, the showdown equity and the reach. A class realizes R = value / equity.
 Lines are pooled per position as sum(reach * value) / sum(reach * equity),
 after scaling each flop's values so the three ranges' values add up to their
 equities (the rake taken postflop is charged by the preflop leaf itself).
-Classes seen rarely are shrunk toward their position's pooled R.
+Pocket pairs are stratified by whether the board holds their rank (set or
+better, 11.76% of flops) and re-weighted to that rate, so a sample that dealt
+a pair few or many sets does not move it. Classes seen rarely are shrunk
+toward the same class in the other positions scaled by the position's pooled
+R (or the position's pooled R when the class was never seen).
 """
 import argparse, glob, json, math, sys
 
 N = 169
+RANKS = "23456789TJQKA"
+SET_P = 1 - (48 * 47 * 46) / (50 * 49 * 48)  # board holds one of the 2 outs
 
 def main():
     ap = argparse.ArgumentParser()
@@ -27,8 +33,9 @@ def main():
     a = ap.parse_args()
 
     paths = sorted({p for f in a.files for p in glob.glob(f)})
-    sv = [[0.0] * N for _ in range(3)]
-    se = [[0.0] * N for _ in range(3)]
+    # [p][k][hit] with hit = board holds the pair's rank (pairs only)
+    sv = [[[0.0, 0.0] for _ in range(N)] for _ in range(3)]
+    se = [[[0.0, 0.0] for _ in range(N)] for _ in range(3)]
     flops = skipped = 0
     for path in paths:
         for line in open(path):
@@ -44,6 +51,7 @@ def main():
                 skipped += 1
                 continue
             val, eq, reach = d["value"], d["eq"], d["reach"]
+            board_ranks = {d["board"][i] for i in range(0, len(d["board"]), 2)}
             # flop-level scale: range values should add up to range equities
             tv = te = 0.0
             for p in range(3):
@@ -60,22 +68,44 @@ def main():
                 for k in range(N):
                     if val[p][k] is None or eq[p][k] is None or reach[p][k] <= 0:
                         continue
-                    sv[p][k] += reach[p][k] * val[p][k] * scale
-                    se[p][k] += reach[p][k] * eq[p][k]
+                    hit = 1 if k % 14 == 0 and RANKS[k // 14] in board_ranks else 0
+                    sv[p][k][hit] += reach[p][k] * val[p][k] * scale
+                    se[p][k][hit] += reach[p][k] * eq[p][k]
             flops += 1
     if flops == 0:
         sys.exit("no usable flops")
 
     lo, hi = a.clip
-    r, pooled = [], []
+
+    def cell(p, k):
+        """(value, equity) sums, pairs re-weighted to the true set rate."""
+        v, e = sv[p][k], se[p][k]
+        if k % 14 == 0 and e[0] > 0 and e[1] > 0:
+            tot = e[0] + e[1]
+            w = [(1 - SET_P) * tot / e[0], SET_P * tot / e[1]]
+            return v[0] * w[0] + v[1] * w[1], tot
+        return v[0] + v[1], e[0] + e[1]
+
+    cells = [[cell(p, k) for k in range(N)] for p in range(3)]
+    pooled = [sum(c[0] for c in cells[p]) / sum(c[1] for c in cells[p]) for p in range(3)]
+    allv = sum(c[0] for row in cells for c in row)
+    alle = sum(c[1] for row in cells for c in row)
+    pooled_all = allv / alle
+    r = []
     for p in range(3):
-        rp = sum(sv[p]) / sum(se[p])
-        pooled.append(rp)
-        row = [(sv[p][k] + a.prior * rp) / (se[p][k] + a.prior) for k in range(N)]
-        r.append([round(min(hi, max(lo, x)), 4) for x in row])
+        row = []
+        for k in range(N):
+            cv = sum(cells[q][k][0] for q in range(3))
+            ce = sum(cells[q][k][1] for q in range(3))
+            # prior: the class's own R over all positions, moved by this position's factor
+            cls = (cv + a.prior * pooled_all) / (ce + a.prior)
+            prior = cls * pooled[p] / pooled_all
+            v, e = cells[p][k]
+            row.append(round(min(hi, max(lo, (v + a.prior * prior) / (e + a.prior))), 4))
+        r.append(row)
     out = {"version": 1, "flops": flops, "skipped": skipped, "prior": a.prior,
            "pooled": [round(x, 4) for x in pooled],
-           "support": [[round(x, 3) for x in se[p]] for p in range(3)], "r": r}
+           "support": [[round(cells[p][k][1], 3) for k in range(N)] for p in range(3)], "r": r}
     with open(a.out, "w") as f:
         json.dump(out, f)
     print(f"{flops} flops ({skipped} skipped) -> {a.out}")

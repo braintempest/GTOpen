@@ -189,6 +189,33 @@ impl PreflopSolver {
     /// Add the squid bonus to terminal values `out` for traverser `p`, which
     /// `chip_terminal_value` has just priced. `out` is per class, times the
     /// other seats' reach mass, as there.
+    /// Raw showdown equity per class at a 3+-way pot-share leaf when the
+    /// measured multiway realization prices it; None otherwise.
+    fn squid_raw_equity(&self, node: usize, p: usize, reaches: &[Vec<f32>]) -> Option<Vec<f64>> {
+        let nd = &self.nodes[node];
+        let model = self.multiway.as_ref()?;
+        if self.mw_fit.is_none()
+            || !self.cfg.multiway_realization
+            || nd.live.count_ones() < 3
+            || !nd.side_pots.is_empty()
+        {
+            return None;
+        }
+        let mut dists: Vec<Vec<f32>> = Vec::new();
+        for q in 0..self.n {
+            if q != p && nd.live & (1 << q) != 0 {
+                let s: f32 = reaches[q].iter().sum();
+                if s > 0.0 {
+                    dists.push(reaches[q].iter().map(|&x| x / s).collect());
+                }
+            }
+        }
+        if dists.is_empty() {
+            return None;
+        }
+        Some(self.multiway_shares(model, &dists).iter().map(|&x| x as f64).collect())
+    }
+
     pub(super) fn add_squid_bonus(
         &self,
         bonus: &[Vec<f64>],
@@ -239,11 +266,18 @@ impl PreflopSolver {
                 let pot_eff = nd.pot - self.rake_of(nd.pot);
                 let inv = nd.invested[p];
                 let own = bonus[p][p];
+                // With measured multiway realization the pot share prices
+                // the money, not how often the hand wins the pot: a hand
+                // that realizes 0.7 of its equity still wins about its
+                // equity. The token goes by raw equity there.
+                let raw = self.squid_raw_equity(node, p, reaches);
                 for h in 0..NUM_CLASSES {
                     if !(mass[h] > 0.0) {
                         continue;
                     }
-                    let share = if pot_eff > 0.0 {
+                    let share = if let Some(eq) = raw.as_ref() {
+                        eq[h].clamp(0.0, 1.0)
+                    } else if pot_eff > 0.0 {
                         ((out[h] as f64 / mass[h] + inv) / pot_eff).clamp(0.0, 1.0)
                     } else {
                         0.0
