@@ -288,6 +288,7 @@ impl PreflopSolver {
             point_locks: locks,
             realization_note: self.realization_note.clone(),
             multiway: self.multiway.clone(),
+            mw_fit: self.mw_fit.clone(),
             three_way: self.three_way.clone(),
             icm: None,
             stop_flag: self.stop_flag.clone(),

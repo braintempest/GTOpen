@@ -15,6 +15,7 @@
 pub mod equity;
 pub mod icm;
 pub mod multiway;
+pub mod mw_fit;
 pub mod three_way;
 pub use icm::{FieldGroup, IcmConfig, IcmSummary};
 pub use squid::{SquidConfig, SquidRules};
@@ -1064,6 +1065,9 @@ pub struct PreflopSolver {
     /// surfaced through /api/preflop/status so the downgrade is never silent.
     pub realization_note: String,
     pub(crate) multiway: Option<Arc<multiway::CoupledDeck>>,
+    /// Measured three-way realization (cache/multiway_fit.json), used by
+    /// multiway_realization when present.
+    pub(crate) mw_fit: Option<Arc<mw_fit::MultiwayFit>>,
     /// Jointly dealt 3-way showdown table (three_way_table_v1): replaces the
     /// coupled model in pots with exactly three seats.
     pub(crate) three_way: Option<Arc<three_way::ThreeWayTable>>,
@@ -1256,6 +1260,7 @@ impl PreflopSolver {
             None
         };
         let n = validate(&cfg)?;
+        let cfg_mw = cfg.multiway_realization;
         // size pre-check with full numbers (build() re-guards as a backstop)
         let est = estimate_tree(&cfg)?;
         let mb = est.arena_len as f64 * 8.0 / 1e6;
@@ -1301,6 +1306,17 @@ impl PreflopSolver {
             point_locks: std::collections::HashMap::new(),
             realization_note,
             multiway: Some(multiway::CoupledDeck::shared()),
+            mw_fit: if cfg_mw {
+                match mw_fit::MultiwayFit::load_default() {
+                    Ok(f) => Some(Arc::new(f)),
+                    Err(e) => {
+                        eprintln!("measured multiway fit unavailable ({e}): using the heuristic");
+                        None
+                    }
+                }
+            } else {
+                None
+            },
             three_way: None,
             icm: None,
             stop_flag: None,
@@ -2500,8 +2516,32 @@ impl PreflopSolver {
         if !self.cfg.multiway_realization || dists.is_empty() {
             return None;
         }
-        let fit = self.fit.as_ref()?;
         let nd = &self.nodes[node];
+        if let Some(mf) = self.mw_fit.as_ref() {
+            // measured: each live seat's row by its rank in postflop order
+            let order: Vec<usize> = self
+                .postflop_order()
+                .iter()
+                .cloned()
+                .filter(|&i| nd.live & (1 << i) != 0)
+                .collect();
+            let m = order.len();
+            let rank = |q: usize| order.iter().position(|&s| s == q).unwrap_or(0);
+            let opps: Vec<usize> = order.iter().cloned().filter(|&q| q != p).collect();
+            let mut field = 0.0;
+            for (k, dist) in dists.iter().enumerate() {
+                let row = mf.row(opps.get(k).map_or(1, |&q| rank(q)), m);
+                field += (0..NUM_CLASSES).map(|j| dist[j] as f64 * row[j] as f64).sum::<f64>();
+            }
+            field /= dists.len() as f64;
+            let row = mf.row(rank(p), m);
+            let mut hero = [0f64; NUM_CLASSES];
+            for h in 0..NUM_CLASSES {
+                hero[h] = row[h] as f64;
+            }
+            return Some((hero, field));
+        }
+        let fit = self.fit.as_ref()?;
         let behind = (0..self.n)
             .filter(|&i| nd.live & (1 << i) != 0)
             .map(|i| self.cfg.left(i, nd.invested[i]))
