@@ -1,7 +1,7 @@
 //! Batch generator of exact three-player flop solves on the CPU, for fitting
 //! how much of its equity each hand class realizes in a three-way pot.
 //!
-//! `gen3 templates.json out.jsonl SEED [noraise|lean] [MAX_ITERS] [TARGET_PCT]`
+//! `gen3 templates.json out.jsonl SEED [noraise|lean] [MAX_ITERS] [TARGET_PCT] [replay=LIST:K:M]`
 //!
 //! Each line of `templates.json` (a JSON array) is a three-way flop spot from
 //! a solved preflop tree: the three ranges in postflop order (169 class
@@ -49,22 +49,63 @@ fn main() {
     let weights: Vec<f64> = templates.iter().map(|t| t["weight"].as_f64().unwrap().sqrt()).collect();
     let total: f64 = weights.iter().sum();
     let mut out = std::fs::OpenOptions::new().create(true).append(true).open(&a[2]).expect("out");
-    loop {
-        let mut x = rng.unit() * total;
-        let mut k = 0;
-        while k + 1 < weights.len() && x >= weights[k] {
-            x -= weights[k];
-            k += 1;
-        }
-        let t = &templates[k];
-        let mut cards: Vec<u8> = Vec::new();
-        while cards.len() < 3 {
-            let c = (rng.next() % 52) as u8;
-            if !cards.contains(&c) {
-                cards.push(c);
+    // Optional 7th arg `replay=LIST:K:M`: solve the (template, board) pairs
+    // of an earlier run's .jsonl files (LIST: paths separated by ';'), the
+    // ones whose line number % M == K, then stop. Pairs a run already wrote
+    // to OUT are skipped, so a restart resumes.
+    let mut replay: Option<std::collections::VecDeque<(usize, String)>> = None;
+    if let Some(spec) = a.get(7).and_then(|x| x.strip_prefix("replay=")) {
+        let mut parts = spec.rsplitn(3, ':');
+        let m: usize = parts.next().unwrap().parse().expect("M");
+        let k: usize = parts.next().unwrap().parse().expect("K");
+        let list = parts.next().expect("LIST");
+        let done: std::collections::HashSet<(usize, String)> = std::fs::read_to_string(&a[2])
+            .unwrap_or_default()
+            .lines()
+            .filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok())
+            .map(|v| (v["template"].as_u64().unwrap_or(0) as usize, v["board"].as_str().unwrap_or("").to_string()))
+            .collect();
+        let mut q = std::collections::VecDeque::new();
+        let mut n = 0usize;
+        for path in list.split(';') {
+            for l in std::fs::read_to_string(path).unwrap_or_default().lines() {
+                let Ok(v) = serde_json::from_str::<serde_json::Value>(l) else { continue };
+                let pair = (v["template"].as_u64().unwrap_or(0) as usize, v["board"].as_str().unwrap_or("").to_string());
+                if n % m == k && !done.contains(&pair) {
+                    q.push_back(pair);
+                }
+                n += 1;
             }
         }
-        let board: String = cards.iter().map(|&c| card_to_string(c.into())).collect();
+        eprintln!("replay: {} spots for this process", q.len());
+        replay = Some(q);
+    }
+    loop {
+        let (k, board) = if let Some(q) = replay.as_mut() {
+            match q.pop_front() {
+                Some(pair) => pair,
+                None => {
+                    eprintln!("replay done");
+                    return;
+                }
+            }
+        } else {
+            let mut x = rng.unit() * total;
+            let mut k = 0;
+            while k + 1 < weights.len() && x >= weights[k] {
+                x -= weights[k];
+                k += 1;
+            }
+            let mut cards: Vec<u8> = Vec::new();
+            while cards.len() < 3 {
+                let c = (rng.next() % 52) as u8;
+                if !cards.contains(&c) {
+                    cards.push(c);
+                }
+            }
+            (k, cards.iter().map(|&c| card_to_string(c.into())).collect::<String>())
+        };
+        let t = &templates[k];
         let range: [Vec<f32>; 3] = std::array::from_fn(|p| {
             t["range"][p].as_array().unwrap().iter().map(|v| v.as_f64().unwrap() as f32).collect()
         });
