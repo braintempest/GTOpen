@@ -30,9 +30,14 @@ def main():
     ap.add_argument("--max-exploit", type=float, default=1.0,
                     help="skip flops solved worse than this %% of the pot")
     ap.add_argument("--clip", type=float, nargs=2, default=(0.3, 1.8))
+    ap.add_argument("--lean", nargs="*", default=[],
+                    help="re-solves of the same spots with postflop raises (gen3 replay): "
+                         "each class's R is multiplied by its measured lean/no-raise gap")
+    ap.add_argument("--gap-prior", type=float, default=2.0)
     a = ap.parse_args()
 
     paths = sorted({p for f in a.files for p in glob.glob(f)})
+    lean_paths = sorted({p for f in a.lean for p in glob.glob(f)})
     # [p][k][hit] with hit = board holds the pair's rank (pairs only)
     sv = [[[0.0, 0.0] for _ in range(N)] for _ in range(3)]
     se = [[[0.0, 0.0] for _ in range(N)] for _ in range(3)]
@@ -103,13 +108,85 @@ def main():
             v, e = cells[p][k]
             row.append(round(min(hi, max(lo, (v + a.prior * prior) / (e + a.prior))), 4))
         r.append(row)
+    gaps = None
+    if lean_paths:
+        gaps = lean_gaps(paths, lean_paths, a)
+        for p in range(3):
+            r[p] = [round(min(hi, max(lo, r[p][k] * gaps["g"][p][k])), 4) for k in range(N)]
     out = {"version": 1, "flops": flops, "skipped": skipped, "prior": a.prior,
            "pooled": [round(x, 4) for x in pooled],
            "support": [[round(cells[p][k][1], 3) for k in range(N)] for p in range(3)], "r": r}
+    if gaps:
+        out["lean"] = {"pairs": gaps["pairs"], "pooled_gap": gaps["pooled"], "g": gaps["g"]}
     with open(a.out, "w") as f:
         json.dump(out, f)
     print(f"{flops} flops ({skipped} skipped) -> {a.out}")
     print("pooled R by position (first, middle, last):", [round(x, 3) for x in pooled])
+    if gaps:
+        print(f"{gaps['pairs']} lean pairs; pooled raise gap by position:", gaps["pooled"])
+
+
+def scaled_lines(paths, max_ex):
+    """(template, board) -> (value scaled so range values add up to equities, eq, reach)."""
+    out = {}
+    for path in paths:
+        for line in open(path):
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                d = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            ex = d.get("exploit_pct_pot")
+            if ex is None or not math.isfinite(ex) or ex > max_ex:
+                continue
+            val, eq, reach = d["value"], d["eq"], d["reach"]
+            tv = te = 0.0
+            for p in range(3):
+                w = sum(reach[p][k] for k in range(N) if val[p][k] is not None)
+                if w <= 0:
+                    continue
+                tv += sum(reach[p][k] * val[p][k] for k in range(N) if val[p][k] is not None) / w
+                te += sum(reach[p][k] * eq[p][k] for k in range(N) if eq[p][k] is not None) / w
+            if tv <= 0 or te <= 0:
+                continue
+            sc = te / tv
+            v = [[None if x is None else x * sc for x in val[p]] for p in range(3)]
+            out[(d.get("template"), d.get("board"))] = (v, eq, reach)
+    return out
+
+
+def lean_gaps(paths, lean_paths, a):
+    """Per position and class: value with raises / value without, on the same spots."""
+    nr = scaled_lines(paths, a.max_exploit)
+    ln = scaled_lines(lean_paths, a.max_exploit)
+    keys = [k for k in ln if k in nr]
+    L = [[0.0] * N for _ in range(3)]
+    V = [[0.0] * N for _ in range(3)]
+    E = [[0.0] * N for _ in range(3)]
+    for key in keys:
+        (vn, eq, reach), (vl, _, _) = nr[key], ln[key]
+        for p in range(3):
+            for k in range(N):
+                if reach[p][k] <= 0 or vn[p][k] is None or vl[p][k] is None or eq[p][k] is None:
+                    continue
+                L[p][k] += reach[p][k] * vl[p][k]
+                V[p][k] += reach[p][k] * vn[p][k]
+                E[p][k] += reach[p][k] * eq[p][k]
+    g, pooled = [], []
+    for p in range(3):
+        gp = sum(L[p]) / sum(V[p]) if sum(V[p]) > 0 else 1.0
+        pooled.append(round(gp, 4))
+        row = []
+        for k in range(N):
+            rn = max(0.3, V[p][k] / E[p][k]) if E[p][k] > 0 else 1.0
+            num = L[p][k] + a.gap_prior * rn * gp
+            den = V[p][k] + a.gap_prior * rn
+            row.append(round(min(2.0, max(0.5, num / den)) if den > 0 else gp, 4))
+        g.append(row)
+    return {"pairs": len(keys), "pooled": pooled, "g": g}
+
 
 if __name__ == "__main__":
     main()
