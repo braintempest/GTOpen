@@ -212,5 +212,58 @@ impl HuIcmPayoffs {
     }
 }
 
+/// Checks a Squid Game bonus matrix for `players` players: `bonus[w][p]`,
+/// finite amounts.
+pub fn validate_squid(bonus: &[Vec<f64>], players: usize) -> Result<(), String> {
+    if bonus.len() != players
+        || bonus
+            .iter()
+            .any(|row| row.len() != players || row.iter().any(|x| !x.is_finite()))
+    {
+        return Err(format!(
+            "squid bonus must be {players} rows of {players} finite amounts"
+        ));
+    }
+    Ok(())
+}
+
+impl HuIcmPayoffs {
+    /// Chip payoffs (rake included) plus Squid Game bonuses: whoever takes
+    /// the pot, by a fold or at showdown, pays out row `bonus[w]`. A split
+    /// pot pays each player the average of both rows.
+    pub fn squid(tree: &Tree, bonus: &[Vec<f64>]) -> Self {
+        let n = tree.nodes.len();
+        let mut win = [vec![0f32; n], vec![0f32; n]];
+        let mut lose = [vec![0f32; n], vec![0f32; n]];
+        let mut tie = [vec![0f32; n], vec![0f32; n]];
+        for (ni, node) in tree.nodes.iter().enumerate() {
+            match node.kind {
+                KIND_TERM_FOLD => {
+                    let f = node.player as usize;
+                    let w = 1 - f;
+                    lose[f][ni] = (node.t_lose + bonus[w][f]) as f32;
+                    win[w][ni] = (node.t_win + bonus[w][w]) as f32;
+                }
+                KIND_TERM_SHOWDOWN => {
+                    for p in 0..2 {
+                        let q = 1 - p;
+                        win[p][ni] = (node.t_win + bonus[p][p]) as f32;
+                        lose[p][ni] = (node.t_lose + bonus[q][p]) as f32;
+                        tie[p][ni] = (node.t_tie + 0.5 * (bonus[p][p] + bonus[q][p])) as f32;
+                    }
+                }
+                _ => {}
+            }
+        }
+        HuIcmPayoffs {
+            win,
+            lose,
+            tie,
+            scale: 1.0,
+            start_equity: vec![0.0; 2],
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests;

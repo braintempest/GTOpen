@@ -111,6 +111,11 @@ pub struct TreeConfig {
     /// change instead of chips (see `icm::postflop`). The tree is unchanged.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub icm: Option<crate::icm::postflop::PostflopIcm>,
+    /// Squid Game bonuses: `squid[w][p]` is what player p (0 = OOP, 1 = IP)
+    /// gains, in bb and on top of chips, when player w wins the pot (see
+    /// `icm::postflop::HuIcmPayoffs::squid`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub squid: Option<Vec<Vec<f64>>>,
 }
 
 fn default_allin_threshold() -> f64 {
@@ -124,7 +129,7 @@ impl TreeConfig {
     /// Rake or ICM payoffs make the game general-sum: exploitability
     /// compares best responses with the players' actual values.
     pub fn general_sum(&self) -> bool {
-        self.rake_pct > 0.0 || self.icm.is_some()
+        self.rake_pct > 0.0 || self.icm.is_some() || self.squid.is_some()
     }
 }
 
@@ -142,6 +147,7 @@ impl Default for TreeConfig {
             max_raises: default_max_raises(),
             carry_aggressor_through_checks: None,
             icm: None,
+            squid: None,
         }
     }
 }

@@ -40,7 +40,7 @@ pub fn save(s: &MwSolver, exploit_pct_pot: Option<f64>, w: impl Write) -> Result
         exploit_pct_pot,
     };
     let io = |e: std::io::Error| e.to_string();
-    let magic = if s.spot.config.tree.icm.is_some() {
+    let magic = if s.spot.config.tree.icm.is_some() || s.spot.config.tree.squid.is_some() {
         MAGIC_ICM
     } else {
         MAGIC

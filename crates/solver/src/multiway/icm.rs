@@ -59,10 +59,59 @@ pub fn chip_results(node: &MwNode, strength: [i32; NP]) -> [f64; NP] {
     std::array::from_fn(|i| won[i] - put[i])
 }
 
-/// Per-terminal ICM payoff tables for a three-player tree.
+/// Chips (rake included) plus Squid Game bonuses for every player, given hand
+/// strengths (higher wins). The bonus goes with the main pot: the best live
+/// hand takes it, and tied winners pay the average of their rows.
+fn squid_values(
+    node: &MwNode,
+    strength: [i32; NP],
+    bonus: &[[f64; NP]; NP],
+    rake_pct: f64,
+    rake_cap: f64,
+) -> [f64; NP] {
+    let live = |i: usize| node.live & (1 << i) != 0;
+    let best = (0..NP).filter(|&i| live(i)).map(|i| strength[i]).max();
+    let winners: Vec<usize> = (0..NP)
+        .filter(|&i| live(i) && Some(strength[i]) == best)
+        .collect();
+    std::array::from_fn(|p| {
+        let (q, r) = others(p);
+        let cat = |o: usize| match strength[o].cmp(&strength[p]) {
+            std::cmp::Ordering::Less => 0,
+            std::cmp::Ordering::Equal => 1,
+            std::cmp::Ordering::Greater => 2,
+        };
+        let chips = super::tree::payoff_table(node, p, rake_pct, rake_cap)[cat(q)][cat(r)];
+        let b = if winners.is_empty() {
+            0.0
+        } else {
+            winners.iter().map(|&w| bonus[w][p]).sum::<f64>() / winners.len() as f64
+        };
+        chips + b
+    })
+}
+
+/// What a terminal pays: tournament prize equity, or chips plus Squid Game
+/// bonuses.
+enum Pricing {
+    Icm {
+        pricer: IcmPricer,
+        reference: [f64; NP],
+    },
+    /// Chips (rake included, as `tree::payoff_table`) plus `bonus[w][p]`
+    /// for every player p when w wins the main pot.
+    Squid {
+        bonus: [[f64; NP]; NP],
+        rake_pct: f64,
+        rake_cap: f64,
+    },
+}
+
+/// Per-terminal payoff tables for a three-player tree whose payoffs depend
+/// on who wins, not only on each player's own chips: ICM prize equity, or
+/// Squid Game bonuses.
 pub struct MwIcm {
-    pricer: IcmPricer,
-    reference: [f64; NP],
+    pricing: Pricing,
     /// (live, put bits) -> per-player 3x3 table, as `payoff_table`, and
     /// order corrections (see `MwIcm::order`).
     tables: HashMap<(u8, [u32; NP]), [([[f64; 3]; 3], [f64; 4]); NP]>,
@@ -74,9 +123,28 @@ impl MwIcm {
         let share = cfg.starting_pot / NP as f64;
         let reference: [f64; NP] = std::array::from_fn(|i| cfg.stacks[i] + share);
         let pricer = IcmPricer::new(icm, reference.to_vec());
+        Self::with_pricing(tree, Pricing::Icm { pricer, reference })
+    }
+
+    /// Chips plus Squid Game bonuses: `bonus[w][p]` (action order) is what
+    /// p gains when w wins the main pot.
+    pub fn squid(tree: &MwTree, bonus: &[Vec<f64>]) -> Self {
+        let cfg = &tree.config;
+        let bonus: [[f64; NP]; NP] =
+            std::array::from_fn(|w| std::array::from_fn(|p| bonus[w][p]));
+        Self::with_pricing(
+            tree,
+            Pricing::Squid {
+                bonus,
+                rake_pct: cfg.rake_pct,
+                rake_cap: cfg.rake_cap,
+            },
+        )
+    }
+
+    fn with_pricing(tree: &MwTree, pricing: Pricing) -> Self {
         let mut me = MwIcm {
-            pricer,
-            reference,
+            pricing,
             tables: HashMap::new(),
         };
         let mut cache: HashMap<[u64; NP], [f64; NP]> = HashMap::new();
@@ -95,13 +163,19 @@ impl MwIcm {
         me
     }
 
-    /// Big blinds per unit of prize.
+    /// Big blinds per unit of prize (1 for squid bonuses, paid in bb).
     pub fn scale(&self) -> f64 {
-        self.pricer.scale
+        match &self.pricing {
+            Pricing::Icm { pricer, .. } => pricer.scale,
+            Pricing::Squid { .. } => 1.0,
+        }
     }
 
     pub fn start_equity(&self) -> &[f64] {
-        self.pricer.start_equity()
+        match &self.pricing {
+            Pricing::Icm { pricer, .. } => pricer.start_equity(),
+            Pricing::Squid { .. } => &[0.0; NP],
+        }
     }
 
     /// Every player's ICM value for given hand strengths (higher wins).
@@ -111,12 +185,21 @@ impl MwIcm {
         strength: [i32; NP],
         cache: &mut HashMap<[u64; NP], [f64; NP]>,
     ) -> [f64; NP] {
-        let net = chip_results(node, strength);
-        let after: [f64; NP] = std::array::from_fn(|i| self.reference[i] + net[i]);
-        *cache.entry(after.map(f64::to_bits)).or_insert_with(|| {
-            let v = self.pricer.value(&after);
-            [v[0], v[1], v[2]]
-        })
+        match &self.pricing {
+            Pricing::Icm { pricer, reference } => {
+                let net = chip_results(node, strength);
+                let after: [f64; NP] = std::array::from_fn(|i| reference[i] + net[i]);
+                *cache.entry(after.map(f64::to_bits)).or_insert_with(|| {
+                    let v = pricer.value(&after);
+                    [v[0], v[1], v[2]]
+                })
+            }
+            Pricing::Squid {
+                bonus,
+                rake_pct,
+                rake_cap,
+            } => squid_values(node, strength, bonus, *rake_pct, *rake_cap),
+        }
     }
 
     fn table_for(

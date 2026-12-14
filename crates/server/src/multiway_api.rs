@@ -176,6 +176,10 @@ pub struct MwSpotRequest {
     /// Tournament payouts: terminals pay ICM prize-equity changes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     icm: Option<solver::icm::postflop::PostflopIcm>,
+    /// Squid Game bonuses: `squid[w][p]` bb player p (action order) gains
+    /// when player w wins the main pot.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    squid: Option<Vec<Vec<f64>>>,
     /// The players' seat names in action order (labels only; kept in saves).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     seats: Option<[String; NP]>,
@@ -202,6 +206,7 @@ fn spot_request_from_config(config: &MwSpotConfig) -> MwSpotRequest {
         allin_threshold: Some(t.allin_threshold * 100.0),
         add_allin: t.add_allin,
         icm: t.icm.clone(),
+        squid: t.squid.clone(),
         seats: config.seats.clone(),
     }
 }
@@ -239,6 +244,7 @@ fn spot_config(req: &MwSpotRequest) -> Result<MwSpotConfig, String> {
     t.allin_threshold = a / 100.0;
     t.add_allin = req.add_allin;
     t.icm = req.icm.clone();
+    t.squid = req.squid.clone();
     let seats = req
         .seats
         .as_ref()

@@ -332,14 +332,23 @@ impl Spot {
             hand_perm[1].swap(0, id);
         }
 
-        let icm = match &config.tree.icm {
-            Some(icm) => {
+        let icm = match (&config.tree.icm, &config.tree.squid) {
+            (Some(_), Some(_)) => {
+                return Err("squid bonuses cannot be combined with tournament payouts (ICM)".into())
+            }
+            (Some(icm), None) => {
                 icm.validate(2, config.tree.effective_stack, config.tree.rake_pct)?;
                 Some(std::sync::Arc::new(
                     crate::icm::postflop::HuIcmPayoffs::build(&tree, icm),
                 ))
             }
-            None => None,
+            (None, Some(bonus)) => {
+                crate::icm::postflop::validate_squid(bonus, 2)?;
+                Some(std::sync::Arc::new(
+                    crate::icm::postflop::HuIcmPayoffs::squid(&tree, bonus),
+                ))
+            }
+            (None, None) => None,
         };
         Ok(Spot {
             icm,

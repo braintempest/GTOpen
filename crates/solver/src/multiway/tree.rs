@@ -44,6 +44,10 @@ pub struct MwTreeConfig {
     /// `multiway::icm`). Stacks come from `stacks`, so `behind` must be unset.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub icm: Option<crate::icm::postflop::PostflopIcm>,
+    /// Squid Game bonuses: `squid[w][p]` is what player p (action order)
+    /// gains, in bb and on top of chips, when player w wins the main pot.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub squid: Option<Vec<Vec<f64>>>,
 }
 
 fn default_allin_threshold() -> f64 {
@@ -71,6 +75,7 @@ impl MwTreeConfig {
             add_allin: false,
             max_raises: default_max_raises(),
             icm: None,
+            squid: None,
         }
     }
 }

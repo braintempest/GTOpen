@@ -14,6 +14,7 @@ import { initBrowseBestSize } from './best_size.js';
 import { initTrust } from './trust.js';
 import { allinThresholdPercent, allinThresholdRequest } from './threshold.js';
 import { createPostflopIcm, icmFingerprint } from './postflop_icm.js';
+import { createPostflopSquid, squidFingerprint } from './postflop_squid.js';
 import { initPixelGrids } from './pixel_grid.js';
 import { initVersion } from './version.js';
 import { cleanPositions, tabLabel, withPositions } from './positions.js';
@@ -86,6 +87,11 @@ const STRIP_TABS = new Set(['setup', 'browse', 'reports']);
 
 // Tournament payouts (ICM) for the spot, under Pot & stack.
 const postflopIcm = createPostflopIcm(document.querySelector('#panel-money .field-grid'), { seats: 2 });
+// Squid Game payouts a Preflop Lab flop carries (shown under Pot & stack).
+const postflopSquid = createPostflopSquid(document.querySelector('#panel-money .field-grid'), {
+  names: () => (setupPlayers === 3 ? seatNames() : (positionNames() || ['OOP', 'IP'])),
+  onChange: () => refreshSession(),
+});
 
 /** Range tabs: 0 and 1 are the two-player ranges (OOP, IP), 2 to 4 the
  *  three-player ones in the order they act. Each count keeps its own. */
@@ -311,6 +317,7 @@ async function applyExportedSpot(ex) {
   if (ex.rake_pct != null) $('cfg-rake').value = ex.rake_pct;
   if (ex.rake_cap != null) $('cfg-rakecap').value = ex.rake_cap;
   postflopIcm.set(ex.icm || null);
+  postflopSquid.set(ex.squid || null);
   editor.setPlayer(1);
   await editor.setWeightsFromText(ex.range_ip);
   editor.setPlayer(0);
@@ -347,8 +354,10 @@ async function applyExportedThreeWay(ex) {
   if (ex.rake_pct != null) $('cfg-rake').value = ex.rake_pct;
   if (ex.rake_cap != null) $('cfg-rakecap').value = ex.rake_cap;
   postflopIcm.set(ex.icm || null);
+  postflopSquid.set(ex.squid || null);
   for (let i = 0; i < 3; i++) await editor.setRangeText(THREE_SLOT + i, ex.ranges[i]);
   syncSeatNames();
+  postflopSquid.refresh();
   selectRangeTab(THREE_SLOT);
   $('setup-preflop-preview')?.classList.add('hidden');
   showTab('setup');
@@ -366,6 +375,7 @@ async function fillThreeWayForm(spot, { ranges = true } = {}) {
   if (spot.add_allin != null) $('cfg-addallin').checked = !!spot.add_allin;
   if (spot.max_raises != null) $('cfg-maxraises').value = spot.max_raises;
   postflopIcm.set(spot.icm || null);
+  postflopSquid.set(spot.squid || null);
   if (spot.board) {
     state.board = spot.board.match(/.{2}/g) || state.board;
     renderBoardInput(); renderDeckPicker();
@@ -405,6 +415,7 @@ async function applySpotToSetup(spot, { ranges = true } = {}) {
   if (spot.allin_threshold != null) $('cfg-allinthr').value = allinThresholdPercent(spot.allin_threshold);
   if (spot.add_allin != null) $('cfg-addallin').checked = !!spot.add_allin;
   postflopIcm.set(spot.icm || null);
+  postflopSquid.set(spot.squid || null);
   if (spot.board) {
     state.board = spot.board.match(/.{2}/g) || state.board;
     renderBoardInput(); renderDeckPicker();
@@ -621,6 +632,7 @@ function currentSpotRequest({ quiet = false } = {}) {
     if (!quiet) reportError(e);
     return null;
   }
+  const squid = postflopSquid.request(setupPlayers);
   if (setupPlayers === 3) {
     return {
       board: state.board.join(''),
@@ -635,6 +647,7 @@ function currentSpotRequest({ quiet = false } = {}) {
       add_allin: $('cfg-addallin').checked,
       seats: seatNames(),
       ...(icm ? { icm } : {}),
+      ...(squid ? { squid } : {}),
     };
   }
   return {
@@ -651,6 +664,7 @@ function currentSpotRequest({ quiet = false } = {}) {
     oop: collectSizes('oop'),
     ip: collectSizes('ip'),
     ...(icm ? { icm } : {}),
+    ...(squid ? { squid } : {}),
     // labels only (not part of the fingerprint below): BB, BTN, …
     ...(serverKeepsPositions && positionNames() ? { positions: positionNames() } : {}),
   };
@@ -673,7 +687,7 @@ function spotFingerprint(req) {
       num(req.rake_pct || 0), num(req.rake_cap || 0),
       num(req.allin_threshold), !!req.add_allin, +req.max_raises,
       sizes(req.sizes), req.seats || SEAT_DEFAULTS,
-      icmFingerprint(req.icm),
+      icmFingerprint(req.icm), squidFingerprint(req.squid),
     ]);
   }
   return JSON.stringify([
@@ -683,7 +697,7 @@ function spotFingerprint(req) {
     num(allinThresholdPercent(req.allin_threshold)),
     !!req.add_allin, +req.max_raises,
     sizes(req.oop), sizes(req.ip),
-    icmFingerprint(req.icm),
+    icmFingerprint(req.icm), squidFingerprint(req.squid),
   ]);
 }
 

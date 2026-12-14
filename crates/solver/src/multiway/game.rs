@@ -154,8 +154,15 @@ impl MwSpot {
             std::array::from_fn(|p| hands[p].len()),
             max_nodes,
         )?;
-        let icm = match &config.tree.icm {
-            Some(icm) => {
+        let icm = match (&config.tree.icm, &config.tree.squid) {
+            (Some(_), Some(_)) => {
+                return Err("squid bonuses cannot be combined with tournament payouts (ICM)".into())
+            }
+            (None, Some(bonus)) => {
+                crate::icm::postflop::validate_squid(bonus, NP)?;
+                Some(super::icm::MwIcm::squid(&tree, bonus))
+            }
+            (Some(icm), None) => {
                 if icm.behind.is_some() {
                     return Err(
                         "3-way ICM takes each player's stack from the tree: leave behind unset"
@@ -171,7 +178,7 @@ impl MwSpot {
                 icm.validate(NP, min, config.tree.rake_pct)?;
                 Some(super::icm::MwIcm::build(&tree, icm))
             }
-            None => None,
+            (None, None) => None,
         };
         let river = build_river_table(&board, board_mask, &hands);
         let (suit_perms, hand_perm) = suit_symmetries(&board, &hands, &combo_hand);

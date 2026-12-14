@@ -621,6 +621,10 @@ struct SpotRequest {
     /// Tournament payouts: terminals pay ICM prize-equity changes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     icm: Option<solver::icm::postflop::PostflopIcm>,
+    /// Squid Game bonuses: `squid[w][p]` bb player p (0 = OOP, 1 = IP)
+    /// gains when player w wins the pot.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    squid: Option<Vec<Vec<f64>>>,
     /// The two players' position names, first to act first (e.g. BB, BTN).
     /// Labels only: the page shows them in place of OOP / IP. Kept in saves.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -756,6 +760,7 @@ impl SpotRequest {
                 max_raises: self.max_raises,
                 carry_aggressor_through_checks: None, // new build: Spot records Some(false)
                 icm: self.icm.clone(),
+                squid: self.squid.clone(),
             },
         })
     }
@@ -5559,6 +5564,7 @@ fn spot_request_from_config(config: &SpotConfig) -> Option<SpotRequest> {
         oop: conv(&t.oop),
         ip: conv(&t.ip),
         icm: t.icm.clone(),
+        squid: t.squid.clone(),
         positions: None, // names are not part of the config; the caller adds them
     })
 }

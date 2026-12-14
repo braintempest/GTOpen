@@ -3190,6 +3190,10 @@ pub struct PreflopExport {
     /// player's stack, when the preflop game pays ICM.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub icm: Option<crate::icm::postflop::PostflopIcm>,
+    /// Squid Game bonuses between the two flop players (OOP first):
+    /// `squid[w][p]` bb p gains when w wins the pot.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub squid: Option<Vec<Vec<f64>>>,
 }
 
 /// A three-live flop exported to the 3-way postflop solver (postflop action
@@ -3205,9 +3209,23 @@ pub struct PreflopExport3 {
     /// Tournament payouts and every other player's stack (ICM games).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub icm: Option<crate::icm::postflop::PostflopIcm>,
+    /// Squid Game bonuses between the three flop players (action order).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub squid: Option<Vec<Vec<f64>>>,
 }
 
 impl PreflopSolver {
+    /// The squid bonus matrix cut down to the flop players, in the order
+    /// given: row w, column p is what p gains when w wins the pot.
+    fn export_squid(&self, flop: &[usize]) -> Option<Vec<Vec<f64>>> {
+        let b = &self.cfg.squid.as_ref()?.bonus;
+        Some(
+            flop.iter()
+                .map(|&w| flop.iter().map(|&p| b[w][p]).collect())
+                .collect(),
+        )
+    }
+
     /// The postflop ICM settings for a flop node: the game's payouts, the
     /// flop players' chips behind (heads-up only; 3-way spots take them
     /// from the tree) and the stacks of everyone else, folded players at
@@ -3492,6 +3510,7 @@ impl PreflopSolver {
             rake_pct: self.cfg.rake_pct,
             rake_cap: self.cfg.rake_cap,
             icm: self.export_icm(nd, &seats, false),
+            squid: self.export_squid(&seats),
         })
     }
 
@@ -3540,6 +3559,7 @@ impl PreflopSolver {
             rake_pct: self.cfg.rake_pct,
             rake_cap: self.cfg.rake_cap,
             icm: self.export_icm(nd, &[oop, ip], true),
+            squid: self.export_squid(&[oop, ip]),
         })
     }
 

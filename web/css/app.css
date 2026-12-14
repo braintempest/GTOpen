@@ -1846,6 +1846,8 @@ label.icm-rake-off input { opacity: .45; pointer-events: none; }
 .eqchart-stats.three .eqstat-grid div { font-size: 12px; }
 
 /* Postflop tournament payouts (ICM) panel, SETUP and 3-WAY */
+.postflop-squid { margin: 10px 0 0; font-size: 12px; color: var(--accent, #f59e0b); display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.postflop-squid.hidden { display: none; }
 .postflop-icm { margin: 10px 0 0; }
 .postflop-icm .postflop-icm-on { display: flex; align-items: center; }
 .postflop-icm label.check { display: flex; flex-direction: row; align-items: center; gap: 8px; font-size: 12px; }

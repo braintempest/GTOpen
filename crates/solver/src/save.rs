@@ -137,7 +137,7 @@ impl Solver {
     fn write_save(&self, path: &str) -> Result<(), String> {
         let file = std::fs::File::create(path).map_err(|e| e.to_string())?;
         let mut w = BufWriter::new(file);
-        let magic = if self.spot.config.tree.icm.is_some() {
+        let magic = if self.spot.config.tree.icm.is_some() || self.spot.config.tree.squid.is_some() {
             MAGIC_ICM
         } else {
             MAGIC
