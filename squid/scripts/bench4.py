@@ -1,0 +1,17 @@
+import json,urllib.request,time,sys
+B='http://127.0.0.1:3737/api/preflop/'
+def post(p,b):
+    r=urllib.request.Request(B+p,data=json.dumps(b).encode(),headers={'Content-Type':'application/json'})
+    try: return json.load(urllib.request.urlopen(r,timeout=900))
+    except urllib.error.HTTPError as e: print(e.read().decode()[:400]); raise
+def get(p): return json.load(urllib.request.urlopen(B+p,timeout=600))
+mw=sys.argv[1]=='1'; out=sys.argv[2]
+c={"positions":["CO","BTN","SB","BB"],"stack":100,"posts":[0,0,0.5,1],"splash":3.0,"limp":False,
+ "open_raises":[2.5],"raise_mults":[4.8],"fourbet_mults":[2.2],"max_raises":4,"add_allin":True,"allin_threshold":0.450000001,
+ "rake_pct":5,"rake_cap":1,"no_flop_no_drop":True,"realization":"leafnet","leaf_net":"v4","card_removal":True,
+ "caller_extra":1.0,"multiway_realization":mw,"multiway_playability":0.0}
+post('spot',c); t=time.time(); post('solve',{"iterations":800}); time.sleep(3)
+while get('status')['state']=='running': time.sleep(3)
+s=get('status'); print('iters',s['iteration'],round(time.time()-t),'s')
+n=post('node',{"path":[0,1]}); print(n['actor'],[a.get('label') if isinstance(a,dict) else a for a in n['actions']])
+json.dump(n,open(out,'w'))

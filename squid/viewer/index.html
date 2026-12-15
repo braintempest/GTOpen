@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b1029">
+<title>Squid Range Browser</title>
+<meta name="claude:search" content="A phone-friendly preflop range browser for 5-handed Squid Game poker. Pick which seats already hold a squid, pick a spot such as first in, facing an open or facing a 3-bet, and see a 13x13 hand grid coloured by fold, call and raise frequencies rounded to quarters. Dark chart viewer in the style of a poker solver range chart app.">
+<style>
+:root{color-scheme:dark;--bg:#0b1029;--panel:#10172e;--raise:#1a2342;--line:rgba(6,182,212,.15);--line2:rgba(6,182,212,.45);--ink:#f0f9ff;--muted:#94a3b8;--acc:#e11d48;--acc2:#fb7185;--cy:#06b6d4;
+--fold:#3b82c4;--call:#22b35e;--r1:#f08a24;--r2:#e2483d;--jam:#9d3ad6;--empty:#151c36}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.35 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-tap-highlight-color:transparent}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible{outline:2px solid var(--acc2);outline-offset:2px}
+.app{max-width:1240px;margin:0 auto;padding:10px max(14px,env(safe-area-inset-right)) 24px max(14px,env(safe-area-inset-left));display:grid;gap:10px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:900px){.app{grid-template-columns:400px minmax(0,1fr);align-items:start}}
+h1{font-size:20px;margin:2px 0 6px;letter-spacing:.01em}
+.lbl{font-size:12px;color:var(--muted);margin:8px 0 5px}
+.row{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
+.row::-webkit-scrollbar{display:none}
+.chip{flex:none;background:var(--raise);border:1px solid var(--line);border-radius:999px;padding:9px 14px;font-size:13px;font-weight:650;white-space:nowrap;min-height:40px}
+.chip.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.seat{flex:1 1 0;min-width:56px;border-radius:12px;padding:8px 4px;text-align:center}
+.seat .sq{display:block;font-size:11px;font-weight:600;color:var(--muted);margin-top:2px}
+.seat.on{background:#0e3b45;border-color:var(--cy);color:var(--ink)}
+.seat.on .sq{color:var(--cy)}
+.state{font-size:13px;color:var(--cy);margin-top:6px;min-height:18px}
+.chart{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px}
+.cap{display:flex;align-items:center;gap:8px}
+.cap .t{flex:1}
+.eyebrow{font-size:12px;font-weight:700;color:var(--acc2)}
+.title{font-size:17px;font-weight:700;margin-top:2px}
+.sub{font-size:12px;color:var(--muted);margin-top:2px}
+.nav{display:flex;gap:6px}
+.ib{width:44px;height:44px;border-radius:12px;background:var(--raise);border:1px solid var(--line);display:grid;place-items:center}
+.ib svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.legend{display:flex;flex-wrap:wrap;gap:6px 12px;margin:10px 0 8px;font-size:13px}
+.legend span{display:inline-flex;align-items:center;gap:5px}
+.legend i{width:12px;height:12px;border-radius:3px;display:inline-block}
+.grid{display:grid;grid-template-columns:repeat(13,minmax(0,1fr));gap:2px;touch-action:pan-y}
+.c{position:relative;aspect-ratio:1/1;background:var(--empty);border-radius:3px;overflow:hidden}
+.c .b{position:absolute;left:0;right:0;bottom:0;display:flex}
+.c .b span{height:100%}
+.c em{position:absolute;left:2px;top:1px;font-style:normal;font-size:clamp(8px,2.4vw,12px);font-weight:650;color:#fff;text-shadow:0 0 2px #000,0 0 2px #000;line-height:1}
+.c.sel{outline:2px solid #fff;outline-offset:-1px}
+.tip{min-height:22px;font-size:13px;color:var(--muted);margin-top:8px}
+.tip b{color:var(--ink)}
+.list{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px;display:flex;flex-direction:column;gap:8px}
+.spots{display:flex;flex-direction:column;gap:4px;max-height:60vh;overflow-y:auto}
+@media(min-width:900px){.spots{max-height:none}}
+.sp{display:flex;justify-content:space-between;gap:8px;text-align:left;background:transparent;border:1px solid transparent;border-radius:10px;padding:10px;min-height:44px}
+.sp:hover{background:var(--raise)}
+.sp.on{background:var(--raise);border-color:var(--line2)}
+.sp small{color:var(--muted);white-space:nowrap}
+.empty{color:var(--muted);font-size:13px;padding:10px}
+.note{font-size:12px;color:var(--muted);margin-top:4px}
+.row2{display:grid;grid-template-rows:repeat(2,auto);grid-auto-flow:column;grid-auto-columns:max-content;gap:6px}
+.row2 .chip{min-height:38px;padding:8px 13px}
+.wrap{display:flex;flex-wrap:wrap;gap:6px}
+.wrap .chip{padding:8px 12px;min-height:38px}
+.heroes{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}
+.hb{background:var(--raise);border:1px solid var(--line);border-radius:12px;padding:8px 2px;text-align:center;font-size:13px;font-weight:700;min-height:44px;white-space:nowrap}
+.hb .n{display:block;font-size:11px;font-weight:600;color:var(--muted);margin-top:1px}
+.hb.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.hb.on .n{color:#ffe4e6}
+.hb:disabled{opacity:.28;cursor:default}
+.co{font-size:13px;margin-top:8px;line-height:1.4}
+.co b{color:var(--acc2)}
+.co:empty{display:none}
+</style>
+</head>
+<body>
+<div class="app">
+  <section class="top">
+    <h1>Squid 5-max ranges</h1>
+    <div class="lbl">Who already holds a squid? Tap seats (up to 3).</div>
+    <div class="row" id="seats"></div>
+    <div class="state" id="state"></div>
+    <div class="lbl">Spot</div>
+    <div class="wrap" id="cats"></div>
+    <div class="lbl">Hero</div>
+    <div class="heroes" id="heroes"></div>
+    <div class="lbl" id="vlbl">Villain</div>
+    <div class="heroes" id="vils"></div>
+    <div class="lbl" id="listlbl"></div>
+    <div class="wrap" id="spots"></div>
+    <div class="note" id="note"></div>
+  </section>
+  <section class="chart">
+    <div class="cap">
+      <div class="t"><div class="eyebrow" id="eb"></div><div class="title" id="ttl">Loading…</div><div class="sub" id="sub"></div></div>
+      <div class="nav">
+        <button class="ib" id="prev" aria-label="Previous spot"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+        <button class="ib" id="next" aria-label="Next spot"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+      </div>
+    </div>
+    <div class="legend" id="legend"></div>
+    <div class="grid" id="grid"></div>
+    <div class="co" id="co"></div>
+    <div class="tip" id="tip">Tap a hand for its mix. Swipe the grid for the next spot.</div>
+  </section>
+</div>
+<script>
+{
+const SEATS=['HJ','CO','BTN','SB','BB'];
+const R='23456789TJQKA';
+const CATS=[['first','First in'],['open','vs open'],['flat','vs open + call'],['3bet','vs 3-bet'],['4bet','vs 4-bet+'],['limp','Limped']];
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let tokens=[0,0,0,0,0],cat='first',hero='HJ',cache={},data=null,spots=[],cur=0,sel=null,index=null;
+try{const s=JSON.parse(localStorage.getItem('squid-view')||'{}');if(Array.isArray(s.tokens)&&s.tokens.length===5)tokens=s.tokens;if(s.cat)cat=s.cat;if(s.hero&&SEATS.includes(s.hero))hero=s.hero}catch(e){}
+const save=()=>{try{localStorage.setItem('squid-view',JSON.stringify({tokens,cat,hero}))}catch(e){}};
+const bits=()=>tokens.join('');
+const isRaise=a=>/^(Raise|Open|3-bet|4-bet|5-bet|All-in|Iso|Jam)/i.test(a);
+const kind=a=>a.startsWith('Fold')?'fold':(isRaise(a)?(a.startsWith('All-in')?'jam':'raise'):'call');
+function colors(acts){let r=0;const nr=acts.filter(a=>kind(a)==='raise').length;return acts.map(a=>{const k=kind(a);if(k==='fold')return'var(--fold)';if(k==='call')return'var(--call)';if(k==='jam')return'var(--jam)';return nr>1&&r++>0?'var(--r2)':'var(--r1)'})}
+function cell(i,j){const a=12-i,b=12-j;if(a===b)return[a*14,R[a]+R[a],6];if(i<j)return[a*13+b,R[a]+R[b]+'s',4];return[a*13+b,R[b]+R[a]+'o',12]}
+function describe(path){
+  // walk the path through parent nodes to build the history
+  const ids=path?path.split(','):[];const hist=[];let p='';
+  for(const s of ids){const n=data.nodes[p];if(!n)return null;hist.push([SEATS[n[0]],n[1][+s]]);p=p?p+','+s:s}
+  return hist;
+}
+function classify(hist){
+  const live=hist.filter(h=>!h[1].startsWith('Fold'));
+  const raises=live.filter(h=>isRaise(h[1])).length;
+  const limped=live.length&&live[0][1].startsWith('Limp');
+  if(limped)return'limp';
+  if(raises===0)return'first';
+  if(raises===1){const after=live.slice(live.findIndex(h=>isRaise(h[1]))+1);return after.some(h=>!isRaise(h[1]))?'flat':'open'}
+  if(raises===2)return'3bet';
+  return'4bet';
+}
+function title(hero,hist){
+  const live=hist.filter(h=>!h[1].startsWith('Fold'));
+  if(!live.length)return hero+' first in';
+  const words=live.map(([s,a])=>s+' '+a.replace(/^Raise /,'open ').replace(/^Call.*/,'call').replace(/^Limp.*/,'limp').replace(/^Check.*/,'check').replace(/^All-in.*/,'all-in').replace(/^(\d)-bet/,'$1-bet'));
+  return hero+' vs '+words.join(', ');
+}
+function buildSpots(){
+  spots=[];
+  for(const [p,n] of Object.entries(data.nodes)){
+    const hist=describe(p);if(!hist)continue;
+    const h=SEATS[n[0]];
+    const vil=SEATS.filter(x=>x!==h&&hist.some(([s2,a])=>s2===x&&!a.startsWith('Fold')));
+    spots.push({p,hero:h,cat:classify(hist),title:title(h,hist),bp:n[2],n,vil});
+  }
+  const key=p=>p?p.split(',').map(Number):[];
+  spots.sort((a,b)=>{const x=key(a.p),y=key(b.p);for(let i=0;i<Math.min(x.length,y.length);i++)if(x[i]!==y[i])return x[i]-y[i];return x.length-y.length});
+}
+function shown(){return spots.filter(s=>s.cat===cat&&s.hero===hero)}
+function fixHero(){if(!spots.some(s=>s.cat===cat&&s.hero===hero)){const h=SEATS.find(x=>spots.some(s=>s.cat===cat&&s.hero===x));if(h)hero=h}}
+function renderPickers(){
+  $('seats').innerHTML=SEATS.map((s,i)=>`<button class="chip seat${tokens[i]?' on':''}" data-i="${i}" aria-pressed="${!!tokens[i]}">${s}<span class="sq">${tokens[i]?'squid':'—'}</span></button>`).join('');
+  const holders=SEATS.filter((s,i)=>tokens[i]);
+  $('state').textContent=holders.length?`Squid held by ${holders.join(', ')} · ${5-holders.length} players still without`:'Nobody holds a squid yet';
+  $('cats').innerHTML=CATS.map(([k,l])=>`<button class="chip${cat===k?' on':''}" data-c="${k}">${l}</button>`).join('');
+  $('heroes').innerHTML=SEATS.map(h=>{const n=spots.filter(s=>s.cat===cat&&s.hero===h).length;return`<button class="hb${hero===h&&n?' on':''}" data-h="${h}"${n?'':' disabled'}>${h}<span class="n">${n?n+(n>1?' spots':' spot'):'–'}</span></button>`}).join('');
+}
+function renderList(){
+  const all=shown(),it=all[cur],cv=it?it.vil.join(','):'';
+  const avail=new Set(all.flatMap(s=>s.vil));
+  $('vils').style.display=$('vlbl').style.display=avail.size?'':'none';
+  $('vils').innerHTML=SEATS.map(v=>`<button class="hb${it&&it.vil.includes(v)?' on':''}" data-v="${v}"${avail.has(v)?'':' disabled'}>${v}</button>`).join('');
+  // spots the seat buttons can't tell apart (same villains, different actions) still get chips
+  const twins=all.filter(s=>s.vil.join(',')===cv);
+  const list=avail.size?(twins.length>1?twins:[]):all;
+  $('listlbl').textContent=list.length?(avail.size?'Line':hero+' spots'):'';
+  $('spots').innerHTML=!all.length?'<div class="empty">No spot of this kind in this state.</div>':list.map(s=>{const i=all.indexOf(s);return`<button class="chip${i===cur?' on':''}" data-k="${i}">${esc(s.title.replace(/^\S+ vs /,'vs ').replace(/^\S+ first in$/,'first in'))}</button>`}).join('');
+}
+function renderChart(){
+  const list=shown();const s=list[cur];
+  if(!s){$('co').innerHTML='';$('eb').textContent='';$('ttl').textContent='No spot';$('sub').textContent='';$('legend').innerHTML='';$('grid').innerHTML='';return}
+  const [actor,acts,bp,pot,enc]=s.n;const na=acts.length,w=na+1;const col=colors(acts);
+  const holders=SEATS.filter((x,i)=>tokens[i]);
+  $('eb').textContent=(holders.length?'Squids: '+holders.join(' '):'No squids yet')+' · '+CATS.find(c=>c[0]===s.cat)[1];
+  $('ttl').textContent=s.title;
+  $('sub').textContent=`Pot ${pot} bb · comes up ${(bp*100).toFixed(2)}% of hands`;
+  const tot=new Array(na).fill(0);let W=0;
+  let html='';
+  for(let i=0;i<13;i++)for(let j=0;j<13;j++){
+    const [k,name,cmb]=cell(i,j);const seg=enc.substr(k*w,w);const rq=+seg[0];
+    const q=[...seg.slice(1)].map(Number);
+    if(rq>0){for(let a=0;a<na;a++)tot[a]+=cmb*rq*q[a];W+=cmb*rq*4}
+    const bars=rq?q.map((x,a)=>x?`<span style="width:${x*25}%;background:${col[a]}"></span>`:'').join(''):'';
+    html+=`<div class="c${sel===name?' sel':''}" data-n="${name}" data-k="${k}"><div class="b" style="height:${rq*25}%">${bars}</div><em>${name}</em></div>`;
+  }
+  $('grid').innerHTML=html;
+  $('legend').innerHTML=acts.map((a,i)=>`<span><i style="background:${col[i]}"></i>${esc(a)} ${W?Math.round(100*tot[i]/W):0}%</span>`).join('');
+  $('co').innerHTML=callOff(s);
+  showTip();
+}
+// hands taking action a at least half the time, written as ranges (TT+, ATs+, KQo)
+function rangeText(enc,w,a){
+  const has=new Set();let c=0,t=0;
+  for(let k=0;k<169;k++){const seg=enc.substr(k*w,w),rq=+seg[0];if(!rq)continue;const hi=Math.floor(k/13),lo=k%13,cmb=hi===lo?6:(hi>lo?4:12);t+=cmb*rq*4;c+=cmb*rq*(+seg[1+a]);if(+seg[1+a]>=2)has.add(k)}
+  const out=[];
+  const run=(list,fmt,top)=>{let i=0;while(i<list.length){let j=i;while(j+1<list.length&&list[j+1]===list[j]-1)j++;
+    out.push(list[i]===top&&j>i?fmt(list[j])+'+':(j>i?fmt(list[i])+'-'+fmt(list[j]):fmt(list[i])));i=j+1}};
+  run([...Array(13).keys()].reverse().filter(r=>has.has(r*14)),r=>R[r]+R[r],12);
+  for(const su of [true,false])for(let hi=12;hi>0;hi--){
+    const ks=[...Array(hi).keys()].reverse().filter(lo=>has.has(su?hi*13+lo:lo*13+hi));
+    run(ks,lo=>R[hi]+R[lo]+(su?'s':'o'),hi-1);
+  }
+  return [out.join(', ')||'nothing',t?Math.round(100*c/t):0];
+}
+function callOff(s){
+  const [actor,acts,,,enc]=s.n,w=acts.length+1;
+  const ci=acts.findIndex(a=>/^Call 100/.test(a));
+  if(ci>=0){const [txt,pc]=rangeText(enc,w,ci);return`<b>Call-off vs all-in:</b> ${esc(txt)} <span style="color:var(--muted)">(${pc}% of range)</span>`}
+  // after hero raises: the most likely jam back, and what hero calls off with there
+  let best=null;
+  acts.forEach((a,i)=>{if(kind(a)!=='raise')return;const pre=(s.p?s.p+',':'')+i+',';
+    for(const [p,n] of Object.entries(data.nodes)){if(p.startsWith(pre)&&n[0]===actor&&n[1].some(x=>/^Call 100/.test(x))&&(!best||n[2]>best.n[2]))best={p,n,a}}});
+  if(!best)return'';
+  const hist=describe(best.p)||[];const jam=hist.slice().reverse().find(h=>/^All-in/.test(h[1]));
+  const bw=best.n[1].length+1,[txt,pc]=rangeText(best.n[4],bw,best.n[1].findIndex(x=>/^Call 100/.test(x)));
+  return`<b>Call-off after ${esc(best.a)}${jam?' if '+jam[0]+' jams':''}:</b> ${esc(txt)} <span style="color:var(--muted)">(${pc}% of the hands that get there)</span>`;
+}
+function showTip(){
+  const s=shown()[cur];if(!s||!sel){$('tip').textContent='Tap a hand for its mix. Swipe the grid for the next spot.';return}
+  const [actor,acts,bp,pot,enc]=s.n;const w=acts.length+1;
+  let k=-1;for(let i=0;i<13&&k<0;i++)for(let j=0;j<13;j++){if(cell(i,j)[1]===sel){k=cell(i,j)[0];break}}
+  const seg=enc.substr(k*w,w);const rq=+seg[0];
+  if(!rq){$('tip').innerHTML=`<b>${esc(sel)}</b>: not in this range`;return}
+  $('tip').innerHTML=`<b>${esc(sel)}</b>: `+acts.map((a,i)=>`${esc(a)} ${+seg[1+i]*25}%`).filter((x,i)=>+seg[1+i]).join(' · ')+(rq<4?` <span>(reaches here ${rq*25}% of the time)</span>`:'');
+}
+function render(){renderPickers();renderList();renderChart()}
+async function load(){
+  const b=bits();$('ttl').textContent='Loading…';
+  if(!index){try{index=await (await fetch('data/index.json')).json()}catch(e){index={states:{}}}}
+  if(!(b in index.states)){data=null;spots=[];render();$('ttl').textContent='This state is not solved yet';$('eb').textContent='';return}
+  if(!cache[b]){try{cache[b]=await (await fetch('data/'+b+'.json')).json()}catch(e){$('ttl').textContent='Could not load this state';return}}
+  const keep=shown()[cur]?.p;data=cache[b];buildSpots();fixHero();
+  const list=shown();const at=list.findIndex(s=>s.p===keep);cur=at>=0?at:0;
+  $('note').textContent=`${Object.keys(index.states).length} of 26 squid states loaded · solver iteration ${data.iteration} · mixes rounded to quarters`;
+  render();
+}
+$('seats').addEventListener('click',e=>{const t=e.target.closest('[data-i]');if(!t)return;const i=+t.dataset.i;if(!tokens[i]&&tokens.reduce((a,b)=>a+b,0)>=3)return;tokens[i]=tokens[i]?0:1;save();load()});
+$('cats').addEventListener('click',e=>{const t=e.target.closest('[data-c]');if(!t)return;cat=t.dataset.c;cur=0;fixHero();save();render()});
+$('heroes').addEventListener('click',e=>{const t=e.target.closest('[data-h]');if(!t)return;hero=t.dataset.h;cur=0;save();render()});
+$('spots').addEventListener('click',e=>{const t=e.target.closest('[data-k]');if(!t)return;cur=+t.dataset.k;renderList();renderChart()});
+$('vils').addEventListener('click',e=>{const t=e.target.closest('[data-v]');if(!t)return;const v=t.dataset.v;const all=shown(),it=all[cur];
+  const sel=new Set(it?it.vil:[]);sel.has(v)?sel.delete(v):sel.add(v);const want=SEATS.filter(x=>sel.has(x)).join(',');
+  let k=all.findIndex(s=>s.vil.join(',')===want);if(k<0)k=all.findIndex(s=>s.vil.includes(v)&&(!it||it.vil.every(y=>s.vil.includes(y))));if(k<0)k=all.findIndex(s=>s.vil.includes(v));
+  if(k>=0){cur=k;renderList();renderChart()}});
+$('grid').addEventListener('click',e=>{const t=e.target.closest('[data-n]');if(!t)return;sel=sel===t.dataset.n?null:t.dataset.n;renderChart()});
+const step=d=>{const n=shown().length;if(!n)return;cur=(cur+d+n)%n;renderList();renderChart()};
+$('prev').addEventListener('click',()=>step(-1));$('next').addEventListener('click',()=>step(1));
+addEventListener('keydown',e=>{if(e.key==='ArrowLeft')step(-1);if(e.key==='ArrowRight')step(1)});
+let x0=null;$('grid').addEventListener('touchstart',e=>{x0=e.touches[0].clientX},{passive:true});
+$('grid').addEventListener('touchend',e=>{if(x0===null)return;const dx=e.changedTouches[0].clientX-x0;if(Math.abs(dx)>50)step(dx<0?1:-1);x0=null});
+load();
+}
+</script>
+</body>
+</html>

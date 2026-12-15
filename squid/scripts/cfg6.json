@@ -1,0 +1,88 @@
+{
+ "positions": [
+  "HJ",
+  "CO",
+  "BTN",
+  "SB",
+  "BB"
+ ],
+ "stack": 100,
+ "posts": [
+  0,
+  0,
+  0,
+  0.5,
+  1
+ ],
+ "limp": false,
+ "open_raises": [
+  2.5
+ ],
+ "raise_mults": [
+  3.8
+ ],
+ "max_raises": 4,
+ "add_allin": false,
+ "allin_threshold": 0.450000001,
+ "rake_pct": 10,
+ "rake_cap": 1,
+ "no_flop_no_drop": true,
+ "realization": "leafnet",
+ "leaf_net": "v4",
+ "card_removal": true,
+ "squid": {
+  "rules": {
+   "penalty": 2,
+   "max_tokens": 1,
+   "tokens": [
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  }
+ },
+ "raise_mults_oop": [
+  5.2
+ ],
+ "caller_extra": 1.0,
+ "no_cold_calls": true,
+ "size_rules": [
+  {
+   "raise": 1,
+   "limped": true,
+   "to": [
+    6
+   ]
+  },
+  {
+   "raise": 2,
+   "limped": true,
+   "seat": 3,
+   "to": [
+    20
+   ]
+  },
+  {
+   "raise": 3,
+   "facing_max": 13,
+   "to": [
+    26
+   ],
+   "plus_callers": true
+  },
+  {
+   "raise": 3,
+   "to": [],
+   "jam": true
+  },
+  {
+   "raise": 4,
+   "to": [],
+   "jam": true
+  }
+ ],
+ "multiway_realization": true,
+ "multiway_playability": 1.0
+}
