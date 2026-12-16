@@ -41,6 +41,7 @@ def main():
     # [p][k][hit] with hit = board holds the pair's rank (pairs only)
     sv = [[[0.0, 0.0] for _ in range(N)] for _ in range(3)]
     se = [[[0.0, 0.0] for _ in range(N)] for _ in range(3)]
+    sr = [[[0.0, 0.0] for _ in range(N)] for _ in range(3)]
     flops = skipped = 0
     for path in paths:
         for line in open(path):
@@ -76,6 +77,7 @@ def main():
                     hit = 1 if k % 14 == 0 and RANKS[k // 14] in board_ranks else 0
                     sv[p][k][hit] += reach[p][k] * val[p][k] * scale
                     se[p][k][hit] += reach[p][k] * eq[p][k]
+                    sr[p][k][hit] += reach[p][k]
             flops += 1
     if flops == 0:
         sys.exit("no usable flops")
@@ -84,11 +86,14 @@ def main():
 
     def cell(p, k):
         """(value, equity) sums, pairs re-weighted to the true set rate."""
-        v, e = sv[p][k], se[p][k]
-        if k % 14 == 0 and e[0] > 0 and e[1] > 0:
+        v, e, r = sv[p][k], se[p][k], sr[p][k]
+        if k % 14 == 0 and r[0] > 0 and r[1] > 0:
+            # R = mean value / mean equity, stratum means weighted by the true
+            # set rate (not a mix of the strata's R); scaled to the equity mass
             tot = e[0] + e[1]
-            w = [(1 - SET_P) * tot / e[0], SET_P * tot / e[1]]
-            return v[0] * w[0] + v[1] * w[1], tot
+            mv = (1 - SET_P) * v[0] / r[0] + SET_P * v[1] / r[1]
+            me = (1 - SET_P) * e[0] / r[0] + SET_P * e[1] / r[1]
+            return mv / me * tot, tot
         return v[0] + v[1], e[0] + e[1]
 
     cells = [[cell(p, k) for k in range(N)] for p in range(3)]

@@ -64,6 +64,7 @@ fn main() {
     // [p][k][hit]
     let mut sv = vec![vec![[0f64; 2]; N]; 3];
     let mut se = vec![vec![[0f64; 2]; N]; 3];
+    let mut sr = vec![vec![[0f64; 2]; N]; 3];
     let (mut flops, mut skipped) = (0u32, 0u32);
     for path in &files {
         let text = std::fs::read_to_string(path).expect("read");
@@ -98,6 +99,7 @@ fn main() {
                         let hit = (k % 14 == 0 && board.contains(&RANKS[k / 14])) as usize;
                         sv[p][k][hit] += r * v * scale;
                         se[p][k][hit] += r * e;
+                        sr[p][k][hit] += r;
                     }
                 }
             }
@@ -109,11 +111,15 @@ fn main() {
         std::process::exit(1);
     }
     let cell = |p: usize, k: usize| -> (f64, f64) {
-        let (v, e) = (sv[p][k], se[p][k]);
-        if k % 14 == 0 && e[0] > 0.0 && e[1] > 0.0 {
+        let (v, e, r) = (sv[p][k], se[p][k], sr[p][k]);
+        if k % 14 == 0 && r[0] > 0.0 && r[1] > 0.0 {
+            // R = mean value / mean equity, each stratum's mean (per unit
+            // reach) weighted by its true probability; returned as
+            // (R * equity mass, equity mass) so the prior weight is unchanged
             let tot = e[0] + e[1];
-            let w = [(1.0 - set_p) * tot / e[0], set_p * tot / e[1]];
-            (v[0] * w[0] + v[1] * w[1], tot)
+            let mv = (1.0 - set_p) * v[0] / r[0] + set_p * v[1] / r[1];
+            let me = (1.0 - set_p) * e[0] / r[0] + set_p * e[1] / r[1];
+            (mv / me * tot, tot)
         } else {
             (v[0] + v[1], e[0] + e[1])
         }
