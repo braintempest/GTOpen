@@ -33,3 +33,6 @@ set RAYON_NUM_THREADS=4&& gen3sb.exe spot.json boards.txt K 16 sq-K.jsonl 60 0.5
 ```
 
 The spot body is `squid/scripts/sbspot.json` (board filled in per flop).
+
+## Full raw data (from Seb's server zip, Dec 16)
+`DATA.md` is the server's own README for this folder. Raw flop solves: `gen3_out/` (no-raise), `gen3_lean/` (raise-tree replays), `gen3_sbspot/` (SB vs CO open + BTN flat study). `local-changes.patch` + `base-commit.txt` reproduce the server's working tree.

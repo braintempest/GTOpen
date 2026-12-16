@@ -1,0 +1,7 @@
+﻿2026-12-14 00:31:37 watching lean-0,1,2,9 for restart and lean-6 for exit; counts: 0=9 1=6 2=7 9=0
+2026-12-14 00:55:49 lean-9 finished a flop (1 done); stopped pid 20004, restarted with keep2-9.jsonl rc 0
+2026-12-14 01:04:09 lean-1 finished a flop (7 done); stopped pid 3424, restarted with keep2-1.jsonl rc 0
+2026-12-14 02:19:06 lean-6 is done (6 flops); started lean-10 with new-10.jsonl rc 0
+2026-12-14 03:41:29 lean-2 finished a flop (8 done); stopped pid 7836, restarted with keep2-2.jsonl rc 0
+2026-12-14 08:15:02 lean-0 finished a flop (10 done); stopped pid 20788, restarted with keep2-0.jsonl rc 0
+2026-12-14 08:15:02 watch2 done

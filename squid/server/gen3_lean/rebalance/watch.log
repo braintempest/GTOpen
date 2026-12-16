@@ -1,0 +1,6 @@
+﻿2026-12-13 17:17:11 watching lean-0..3, start counts: 0=7 1=5 2=6 3=5
+2026-12-13 20:13:53 lean-1 finished a flop (6 done); stopped pid 20752, restarted with keep-1.jsonl rc 0
+2026-12-13 20:53:27 lean-0 finished a flop (8 done); stopped pid 16992, restarted with keep-0.jsonl rc 0
+2026-12-13 23:23:21 lean-2 finished a flop (7 done); stopped pid 21252, restarted with keep-2.jsonl rc 0
+2026-12-14 01:48:29 lean-3 finished a flop (6 done); stopped pid 20340, restarted with keep-3.jsonl rc 0
+2026-12-14 01:48:29 all 4 restarted; watcher done
