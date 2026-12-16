@@ -1,0 +1,37 @@
+SB vs CO open + BTN flat (5-max squid, no tokens, 100bb), 16 flops: As7d2c AhKh5d 9h8d6c 8s6s5h 4s4cTd 6h5h2c 7c4d2h Ac5c3d KhKc5s Kd8d4d KcTd6h KsJs3c Qs8h5d Qd9d4h 8h8d3c JhTh7c
+Exploitability % pot: 2.60 2.40 2.32 2.14 3.57 2.23 2.90 2.20 3.20 2.62 2.14 2.16 2.36 2.11 5.09 2.15
+
+class | EV with squid (gross bb) | net call vs fold (bb) | EV chips only | net chips (vs -0.5 fold) | eq | realization R | fit_lean2 first-player r | flops
+22 | 3.68 | +2.18 | 3.45 | +1.45 | 0.289 | 1.406 | 0.6557 | 16
+33 | 3.16 | +1.66 | 2.97 | +0.97 | 0.305 | 1.147 | 0.5867 | 16
+44 | 4.05 | +2.55 | 3.73 | +1.73 | 0.332 | 1.324 | 0.6156 | 16
+55 | 6.38 | +4.88 | 6.00 | +4.00 | 0.422 | 1.670 | 0.6168 | 16
+66 | 4.32 | +2.82 | 4.03 | +2.03 | 0.386 | 1.227 | 0.7108 | 16
+
+Per flop, SB EV with squid (gross bb) for 22/33/44/55/66:
+As7d2c (w 6.212): 32.56 / 0.28 / 0.42 / 0.15 / 0.10
+AhKh5d (w 6.655): 0.12 / 0.13 / 0.16 / 26.06 / 0.08
+9h8d6c (w 6.212): 0.04 / 0.05 / 0.05 / 0.04 / 25.05
+8s6s5h (w 6.655): 0.05 / 0.06 / 0.17 / 20.03 / 21.46
+4s4cTd (w 5.726): 0.29 / 0.32 / 40.02 / 0.37 / 0.58
+6h5h2c (w 6.655): 25.33 / 1.71 / 2.32 / 26.42 / 28.14
+7c4d2h (w 6.212): 37.92 / 0.55 / 39.61 / 1.59 / 1.89
+Ac5c3d (w 6.655): 1.43 / 23.61 / 2.23 / 25.29 / 0.56
+KhKc5s (w 5.726): 0.99 / 0.93 / 0.91 / 22.67 / 2.11
+Kd8d4d (w 5.176): 0.16 / 0.19 / 12.76 / 0.39 / 0.54
+KcTd6h (w 6.212): 0.35 / 0.29 / 0.24 / 0.20 / 24.42
+KsJs3c (w 6.655): 0.37 / 25.21 / 0.36 / 0.30 / 0.32
+Qs8h5d (w 6.212): 0.14 / 0.15 / 0.12 / 29.95 / 0.32
+Qd9d4h (w 6.655): 0.15 / 0.15 / 29.93 / 0.18 / 0.22
+8h8d3c (w 5.726): 0.71 / 32.46 / 1.71 / 2.06 / 3.00
+JhTh7c (w 6.655): 0.03 / 0.03 / 0.03 / 0.01 / 0.04
+
+Set-corrected (real chance of a set or better = 11.76%):
+class | boards with set | EV squid set / no set | corrected EV squid | net call vs fold | corrected EV chips | net chips | corrected R
+22 | 3 of 16 | 31.78 / 0.37 | 4.06 | +2.56 | 3.81 | +1.81 | 1.512
+33 | 3 of 16 | 26.83 / 0.37 | 3.48 | +1.98 | 3.28 | +1.28 | 1.234
+44 | 4 of 16 | 29.45 / 0.72 | 4.10 | +2.60 | 3.79 | +1.79 | 1.338
+55 | 6 of 16 | 25.07 / 0.51 | 3.40 | +1.90 | 3.23 | +1.23 | 1.072
+66 | 4 of 16 | 24.77 / 0.78 | 3.60 | +2.10 | 3.35 | +1.35 | 1.063
+
+Caveat: SB held 22-44 at weight 0.05, so CO/BTN barely adjust to them (flatters them slightly).
